@@ -32,7 +32,7 @@ public class PropostaService {
   }
 
   public Proposta get(UUID id) {
-    return proposals.findById(id).orElseThrow(ApiException::missing);
+    return proposals.findById(id).filter(p -> !p.excluida).orElseThrow(ApiException::missing);
   }
 
   public void participant(Proposta p, UUID user) {
@@ -68,9 +68,16 @@ public class PropostaService {
     p.proponente = users.get(user);
     p.destinatario = users.get(in.destinatarioId());
     p.mensagem = in.mensagem();
+    var composition = validarComposicao(p, in.livros());
+    proposals.save(p);
+    links.saveAll(composition);
+    return output(p);
+  }
+
+  private List<PropostaLivro> validarComposicao(Proposta p, List<LivroPropostaEntrada> entries) {
     var ids = new HashSet<UUID>();
     var lados = EnumSet.noneOf(Lado.class);
-    for (var entry : in.livros()) {
+    for (var entry : entries) {
       if (!ids.add(entry.livroId())) throw ApiException.conflict("Livro repetido");
       lados.add(entry.lado());
     }
@@ -80,16 +87,46 @@ public class PropostaService {
     if (locked.size() != ids.size()) throw ApiException.missing();
     var map = new HashMap<UUID, Livro>();
     locked.forEach(i -> map.put(i.id, i));
-    for (var entry : in.livros()) validate(p, map.get(entry.livroId()), entry.lado());
-    proposals.save(p);
-    for (var entry : in.livros()) {
+    var composition = new ArrayList<PropostaLivro>();
+    for (var entry : entries) {
+      var livro = map.get(entry.livroId());
+      validate(p, livro, entry.lado());
       var link = new PropostaLivro();
       link.proposta = p;
-      link.livro = map.get(entry.livroId());
+      link.livro = livro;
       link.lado = entry.lado();
-      links.save(link);
+      composition.add(link);
     }
+    return composition;
+  }
+
+  private void editable(Proposta p, UUID user) {
+    if (!p.proponente.id.equals(user)) throw ApiException.forbidden();
+    require(p, Status.PENDENTE);
+  }
+
+  @Transactional
+  public PropostaSaida atualizar(UUID user, UUID id, PropostaAtualizacao in) {
+    lock.acquire();
+    var p = get(id);
+    editable(p, user);
+    var composition = validarComposicao(p, in.livros());
+    // Validate every entry before replacing any association. Flush deletes before inserts,
+    // including when an unchanged book is present in the replacement.
+    links.deleteByPropostaId(id);
+    links.flush();
+    p.mensagem = in.mensagem();
+    links.saveAll(composition);
     return output(p);
+  }
+
+  @Transactional
+  public void excluir(UUID user, UUID id) {
+    lock.acquire();
+    var p = get(id);
+    editable(p, user);
+    p.status = Status.CANCELADA;
+    p.excluida = true;
   }
 
   private void validate(Proposta p, Livro livro, Lado lado) {
@@ -148,9 +185,10 @@ public class PropostaService {
                       participacao == null
                           ? b.or(sent, received)
                           : (participacao == Participacao.ENVIADAS ? sent : received);
-                  return status == null
-                      ? participant
-                      : b.and(participant, b.equal(r.get("status"), status));
+                  return b.and(
+                      b.isFalse(r.get("excluida")),
+                      participant,
+                      status == null ? b.conjunction() : b.equal(r.get("status"), status));
                 },
                 page)
             .map(this::output));
