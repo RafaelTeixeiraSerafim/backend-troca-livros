@@ -18,6 +18,12 @@ public class ApiErrors extends ResponseEntityExceptionHandler {
     return p;
   }
 
+  @ExceptionHandler(Exception.class)
+  ProblemDetail unexpected(Exception e) {
+    org.slf4j.LoggerFactory.getLogger(ApiErrors.class).error("Erro inesperado na API", e);
+    return problem(500, "ERRO_INTERNO", "Erro interno no servidor");
+  }
+
   @ExceptionHandler(ApiException.class)
   ProblemDetail api(ApiException e) {
     return problem(e.status, e.code, e.getMessage());
