@@ -462,6 +462,17 @@ class ApiIntegrationTest {
   }
 
   @Test
+  void paginationRejectsOffsetsAboveJpaLimit() throws Exception {
+    var a = account("ana");
+    var error = call(get("/usuarios?page=2147483647&size=100"), a, null, 400);
+    assertThat(error.get("code").asText()).isEqualTo("PAGINACAO_INVALIDA");
+    assertThat(error.get("detail").asText()).contains("page * size", "2147483647", "JPA");
+    var page = call(get("/usuarios?page=2147483647&size=1"), a, null, 200);
+    assertThat(page.get("content").isEmpty()).isTrue();
+    assertThat(page.get("page").asInt()).isEqualTo(Integer.MAX_VALUE);
+  }
+
+  @Test
   void proposalRulesAndRevalidation() throws Exception {
     var s = setup();
     call(post("/propostas"), s.a(), proposalInput(s.a(), s.x(), s.x()), 409);

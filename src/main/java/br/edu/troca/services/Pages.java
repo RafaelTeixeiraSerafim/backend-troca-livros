@@ -10,6 +10,11 @@ public final class Pages {
   public static Pageable of(
       int page, int size, String sort, String defaultSort, String... allowed) {
     if (page < 0 || size < 1 || size > 100) throw bad();
+    if ((long) page * size > Integer.MAX_VALUE)
+      throw new ApiException(
+          400,
+          "PAGINACAO_INVALIDA",
+          "O deslocamento page * size deve ser <= 2147483647 (Integer.MAX_VALUE), limite do JPA");
     String[] parts = (sort == null ? defaultSort : sort).split(",", -1);
     if (parts.length != 2
         || !Set.of(allowed).contains(parts[0])

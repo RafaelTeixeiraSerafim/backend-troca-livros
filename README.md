@@ -111,7 +111,7 @@ Limites: nome 100, email 150, curso opcional 100, categoria 60, título 120, aut
 
 ## Paginação e filtros
 
-Todas as listagens aceitam `page` (zero inicial), `size` (20 por padrão, de 1 a 100) e um único `sort=campo,asc|desc`. A resposta tem `content`, `page`, `size`, `totalElements`, `totalPages`; sempre há desempate por ID crescente. Campos de ordenação desconhecidos retornam 400.
+Todas as listagens aceitam `page` (zero inicial), `size` (20 por padrão, de 1 a 100) e um único `sort=campo,asc|desc`. A resposta tem `content`, `page`, `size`, `totalElements`, `totalPages`; sempre há desempate por ID crescente. O deslocamento `page * size` deve ser no máximo `2147483647` (`Integer.MAX_VALUE`), limite suportado pelo JPA; o valor exato é permitido. Deslocamentos superiores e campos de ordenação desconhecidos retornam 400 com código `PAGINACAO_INVALIDA`.
 
 | Listagem | Filtros opcionais | Ordenação permitida | Padrão |
 |---|---|---|---|
