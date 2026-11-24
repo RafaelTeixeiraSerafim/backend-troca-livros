@@ -17,11 +17,26 @@ public class UsuarioService {
   private final UsuarioRepository users;
   private final PasswordEncoder passwords;
   private final JwtEncoder jwt;
+  private final LivroRepository books;
+  private final PropostaRepository proposals;
+  private final AvaliacaoRepository reviews;
+  private final MutationLock lock;
 
-  public UsuarioService(UsuarioRepository users, PasswordEncoder passwords, JwtEncoder jwt) {
+  public UsuarioService(
+      UsuarioRepository users,
+      PasswordEncoder passwords,
+      JwtEncoder jwt,
+      LivroRepository books,
+      PropostaRepository proposals,
+      AvaliacaoRepository reviews,
+      MutationLock lock) {
     this.users = users;
     this.passwords = passwords;
     this.jwt = jwt;
+    this.books = books;
+    this.proposals = proposals;
+    this.reviews = reviews;
+    this.lock = lock;
   }
 
   public static String normalize(String email) {
@@ -30,6 +45,7 @@ public class UsuarioService {
 
   @Transactional
   public UsuarioSaida cadastrar(Cadastro in) {
+    lock.acquire();
     var email = normalize(in.email());
     if (users.findByEmail(email).isPresent()) throw ApiException.conflict("Email já cadastrado");
     var u = new Usuario();
@@ -61,6 +77,59 @@ public class UsuarioService {
             .getTokenValue(),
         "Bearer",
         3600);
+  }
+
+  @Transactional(readOnly = true)
+  public PerfilUsuario consultar(UUID autenticado, UUID id) {
+    return PerfilUsuario.of(get(id), autenticado);
+  }
+
+  @Transactional(readOnly = true)
+  public Pagina<PerfilUsuario> listar(
+      UUID autenticado, String nome, String curso, org.springframework.data.domain.Pageable page) {
+    return Pagina.of(
+        users
+            .findAll(
+                (r, q, b) -> {
+                  var predicates = new ArrayList<jakarta.persistence.criteria.Predicate>();
+                  if (nome != null)
+                    predicates.add(
+                        b.like(
+                            b.lower(r.get("nome")),
+                            "%" + LivroService.escape(nome.toLowerCase(Locale.ROOT)) + "%",
+                            '\\'));
+                  if (curso != null)
+                    predicates.add(
+                        b.like(
+                            b.lower(r.get("curso")),
+                            "%" + LivroService.escape(curso.toLowerCase(Locale.ROOT)) + "%",
+                            '\\'));
+                  return b.and(predicates.toArray(jakarta.persistence.criteria.Predicate[]::new));
+                },
+                page)
+            .map(u -> PerfilUsuario.of(u, autenticado)));
+  }
+
+  @Transactional
+  public PerfilUsuario atualizar(UUID autenticado, UUID id, UsuarioAtualizacao in) {
+    lock.acquire();
+    var u = get(id);
+    if (!id.equals(autenticado)) throw ApiException.forbidden();
+    u.nome = in.nome().strip();
+    u.curso = in.curso();
+    return PerfilUsuario.of(u, autenticado);
+  }
+
+  @Transactional
+  public void excluir(UUID autenticado, UUID id) {
+    lock.acquire();
+    var u = get(id);
+    if (!id.equals(autenticado)) throw ApiException.forbidden();
+    if (books.existsByDonoId(id)
+        || proposals.existsByProponenteIdOrDestinatarioId(id, id)
+        || reviews.existsByAvaliadorIdOrAvaliadoId(id, id))
+      throw ApiException.conflict("Usuário possui livros, propostas ou avaliações vinculadas");
+    users.delete(u);
   }
 
   public Usuario get(UUID id) {

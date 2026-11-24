@@ -33,9 +33,23 @@ public class SecurityConfig {
   }
 
   @Bean
-  JwtDecoder decoder(SecretKeySpec key) {
+  JwtDecoder decoder(SecretKeySpec key, br.edu.troca.repositories.UsuarioRepository users) {
     var decoder = NimbusJwtDecoder.withSecretKey(key).macAlgorithm(MacAlgorithm.HS256).build();
-    decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer("troca-livros"));
+    org.springframework.security.oauth2.core.OAuth2TokenValidator<Jwt> existingUser =
+        token -> {
+          try {
+            if (token.getSubject() != null
+                && users.existsById(java.util.UUID.fromString(token.getSubject())))
+              return org.springframework.security.oauth2.core.OAuth2TokenValidatorResult.success();
+          } catch (IllegalArgumentException ignored) {
+            // Subjects must be UUIDs identifying an existing account.
+          }
+          return org.springframework.security.oauth2.core.OAuth2TokenValidatorResult.failure(
+              new org.springframework.security.oauth2.core.OAuth2Error("invalid_token"));
+        };
+    decoder.setJwtValidator(
+        new org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator<>(
+            JwtValidators.createDefaultWithIssuer("troca-livros"), existingUser));
     return decoder;
   }
 

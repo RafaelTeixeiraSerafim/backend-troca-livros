@@ -7,6 +7,8 @@ public interface AvaliacaoRepository
     extends JpaRepository<Avaliacao, java.util.UUID>, JpaSpecificationExecutor<Avaliacao> {
   boolean existsByPropostaIdAndAvaliadorId(java.util.UUID proposta, java.util.UUID avaliador);
 
+  boolean existsByAvaliadorIdOrAvaliadoId(java.util.UUID avaliador, java.util.UUID avaliado);
+
   long countByAvaliadoId(java.util.UUID id);
 
   @org.springframework.data.jpa.repository.Query(
