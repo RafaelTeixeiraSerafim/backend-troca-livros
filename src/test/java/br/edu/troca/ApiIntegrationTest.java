@@ -59,6 +59,11 @@ class ApiIntegrationTest {
   @BeforeEach
   void clean() {
     jdbc.execute("TRUNCATE avaliacoes, proposta_livros, propostas, livros, usuarios CASCADE");
+    jdbc.update(
+        "DELETE FROM categorias WHERE id NOT IN (?, ?, ?)",
+        UUID.fromString(CATEGORY),
+        UUID.fromString("10000000-0000-0000-0000-000000000002"),
+        UUID.fromString("10000000-0000-0000-0000-000000000003"));
   }
 
   JsonNode call(MockHttpServletRequestBuilder req, Account user, Object body, int expected)
@@ -321,8 +326,9 @@ class ApiIntegrationTest {
       org.springframework.jdbc.datasource.init.ScriptUtils.executeSqlScript(
           connection, new org.springframework.core.io.FileSystemResource("troca_livros.sql"));
       String columns =
-          "SELECT table_name,column_name,data_type,is_nullable,character_maximum_length FROM"
-              + " information_schema.columns WHERE table_schema=? AND table_name <>"
+          "SELECT"
+              + " table_name,column_name,data_type,is_nullable,character_maximum_length,column_default"
+              + " FROM information_schema.columns WHERE table_schema=? AND table_name <>"
               + " 'flyway_schema_history' ORDER BY table_name,column_name";
       assertThat(jdbc.queryForList(columns, schema))
           .isEqualTo(jdbc.queryForList(columns, "public"));
@@ -660,5 +666,404 @@ class ApiIntegrationTest {
                     s.a().id(),
                     s.b().id()))
         .isInstanceOf(DataIntegrityViolationException.class);
+  }
+
+  @Test
+  void userCrudProtectsProfilesAndInvalidatesDeletedAccountTokens() throws Exception {
+    var a = account("ana");
+    var b = account("bruno");
+    var missing = UUID.randomUUID();
+    call(get("/usuarios"), null, null, 401);
+    var own = call(get("/usuarios/" + a.id()), a, null, 200);
+    assertThat(own.get("email").asText()).isEqualTo("ana@uni.edu");
+    assertThat(own.has("senha")).isFalse();
+    var other = call(get("/usuarios/" + a.id()), b, null, 200);
+    assertThat(other.fieldNames()).toIterable().containsExactlyInAnyOrder("id", "nome", "curso");
+    var update = Map.of("nome", "Ana Silva", "curso", "Computação");
+    call(put("/usuarios/" + a.id()), b, update, 403);
+    call(delete("/usuarios/" + a.id()), b, null, 403);
+    call(put("/usuarios/" + a.id()), a, Map.of("nome", " "), 400);
+    call(put("/usuarios/" + a.id()), a, Map.of("nome", "a".repeat(101)), 400);
+    call(put("/usuarios/" + a.id()), a, Map.of("nome", "Ana", "curso", "a".repeat(101)), 400);
+    call(put("/usuarios/" + a.id()), a, Map.of("nome", "Ana", "email", "novo@uni.edu"), 400);
+    call(put("/usuarios/" + a.id()), a, Map.of("nome", "Ana", "senha", "nova1234"), 400);
+    var updated = call(put("/usuarios/" + a.id()), a, update, 200);
+    assertThat(updated.get("curso").asText()).isEqualTo("Computação");
+    assertThat(updated.get("email").asText()).isEqualTo("ana@uni.edu");
+    call(post("/auth/login"), null, Map.of("email", "ana@uni.edu", "senha", "senha1234"), 200);
+    call(get("/usuarios/" + missing), a, null, 404);
+    call(put("/usuarios/" + missing), a, update, 404);
+    call(delete("/usuarios/" + missing), a, null, 404);
+    call(delete("/usuarios/" + a.id()), a, null, 204);
+    assertThat(users.existsById(a.id())).isFalse();
+    call(get("/livros"), a, null, 401);
+    call(post("/categorias"), a, Map.of("nome", "Inacessível"), 401);
+    call(get("/usuarios/" + a.id()), b, null, 404);
+  }
+
+  @Test
+  void userFiltersAndStablePaginationDoNotExposeOtherEmails() throws Exception {
+    var a = account("ana");
+    var b = account("anabela");
+    var c = account("carla");
+    for (var u : List.of(a, b, c))
+      call(put("/usuarios/" + u.id()), u, Map.of("nome", "Ana", "curso", "Computação"), 200);
+    call(put("/usuarios/" + c.id()), c, Map.of("nome", "Ana", "curso", "Direito"), 200);
+    String path = "/usuarios?nome=ANA&curso=PUTA&sort=nome,asc&size=1";
+    var first = call(get(path), c, null, 200);
+    var second = call(get(path + "&page=1"), c, null, 200);
+    assertThat(first.get("totalElements").asInt()).isEqualTo(2);
+    var ids = List.of(a.id(), b.id()).stream().map(UUID::toString).sorted().toList();
+    assertThat(first.at("/content/0/id").asText()).isEqualTo(ids.get(0));
+    assertThat(second.at("/content/0/id").asText()).isEqualTo(ids.get(1));
+    assertThat(first.at("/content/0").has("email")).isFalse();
+    assertThat(second.at("/content/0").has("senha")).isFalse();
+    call(put("/usuarios/" + c.id()), c, Map.of("nome", "100% Ana", "curso", "_"), 200);
+    assertThat(
+            call(get("/usuarios").param("nome", "%").param("curso", "_"), a, null, 200)
+                .get("totalElements")
+                .asInt())
+        .isEqualTo(1);
+    call(get("/usuarios?sort=criadoEm,desc"), a, null, 200);
+    for (String invalid : List.of("size=101", "size=0", "page=-1", "sort=email,asc"))
+      call(get("/usuarios?" + invalid), a, null, 400);
+  }
+
+  @Test
+  void userDeletionRejectsBooksAndHistoricalProposalsAndReviews() throws Exception {
+    var s = setup();
+    call(delete("/usuarios/" + s.a().id()), s.a(), null, 409);
+    call(delete("/propostas/" + s.proposal()), s.a(), null, 204);
+    call(delete("/usuarios/" + s.a().id()), s.a(), null, 409);
+    // Remove current ownership while keeping historical references.
+    jdbc.update("UPDATE livros SET dono_id=? WHERE dono_id=?", s.b().id(), s.a().id());
+    call(delete("/usuarios/" + s.a().id()), s.a(), null, 409);
+    assertThat(users.existsById(s.a().id())).isTrue();
+  }
+
+  @Test
+  void categoryCrudValidatesNamesDuplicatesReferencesAndAuthentication() throws Exception {
+    var a = account("ana");
+    var b = account("bruno");
+    call(post("/categorias"), null, Map.of("nome", "Teste"), 401);
+    call(post("/categorias"), a, Map.of("nome", " "), 400);
+    call(post("/categorias"), a, Map.of("nome", "a".repeat(61)), 400);
+    var category = call(post("/categorias"), a, Map.of("nome", "  Ciências  "), 201);
+    var id = category.get("id").asText();
+    assertThat(category.get("nome").asText()).isEqualTo("Ciências");
+    call(get("/categorias/" + id), b, null, 200);
+    call(post("/categorias"), b, Map.of("nome", "ciências"), 409);
+    call(put("/categorias/" + id), b, Map.of("nome", "DIDÁTICOS"), 409);
+    call(put("/categorias/" + id), b, Map.of("nome", ""), 400);
+    call(put("/categorias/" + id), b, Map.of("nome", "a".repeat(61)), 400);
+    call(put("/categorias/" + id), b, Map.of("nome", "CIÊNCIAS"), 200);
+    var listed = call(get("/categorias?nome=ciên&size=1&sort=nome,desc"), a, null, 200);
+    assertThat(listed.at("/content/0/id").asText()).isEqualTo(id);
+    var input = new HashMap<>(livroInput("Ciências"));
+    input.put("categoriaId", id);
+    var book = call(post("/livros"), a, input, 201).get("id").asText();
+    call(delete("/categorias/" + id), b, null, 409);
+    call(delete("/livros/" + book), a, null, 204);
+    call(delete("/categorias/" + id), b, null, 204);
+    call(get("/categorias/" + id), a, null, 404);
+    call(put("/categorias/" + id), a, Map.of("nome", "Teste"), 404);
+    call(delete("/categorias/" + id), a, null, 404);
+    for (String invalid : List.of("size=101", "page=-1", "sort=criadoEm,desc"))
+      call(get("/categorias?" + invalid), a, null, 400);
+  }
+
+  Map<String, Object> replacement(UUID offered, UUID requested, String message) {
+    return Map.of(
+        "mensagem",
+        message,
+        "livros",
+        List.of(
+            Map.of("livroId", offered, "lado", "OFERECIDO"),
+            Map.of("livroId", requested, "lado", "SOLICITADO")));
+  }
+
+  @Test
+  void proposalUpdateReplacesCompositionAndRollsBackEveryInvalidReplacement() throws Exception {
+    var s = setup();
+    var c = account("carla");
+    UUID z = livro(s.a(), "Outro livro");
+    String path = "/propostas/" + s.proposal();
+    var valid = replacement(z, s.y(), "Nova mensagem");
+    call(put(path), s.b(), valid, 403);
+    call(put(path), c, valid, 403);
+    var updated = call(put(path), s.a(), valid, 200);
+    assertThat(updated.get("mensagem").asText()).isEqualTo("Nova mensagem");
+    assertThat(updated.get("destinatarioId").asText()).isEqualTo(s.b().id().toString());
+    assertThat(updated.get("livros").findValuesAsText("livroId"))
+        .containsExactlyInAnyOrder(z.toString(), s.y().toString());
+    for (var invalid :
+        List.of(
+            replacement(z, z, "Repetido"),
+            replacement(s.y(), z, "Propriedade errada"),
+            Map.of(
+                "mensagem",
+                "Um lado",
+                "livros",
+                List.of(Map.of("livroId", z, "lado", "OFERECIDO"))))) {
+      call(put(path), s.a(), invalid, 409);
+      assertThat(call(get(path), s.a(), null, 200)).isEqualTo(updated);
+    }
+    call(put(path), s.a(), replacement(UUID.randomUUID(), s.y(), "Ausente"), 404);
+    var unavailable = new HashMap<>(livroInput("Outro livro"));
+    unavailable.put("disponivel", false);
+    call(put("/livros/" + z), s.a(), unavailable, 200);
+    call(put(path), s.a(), valid, 409);
+    assertThat(call(get(path), s.a(), null, 200)).isEqualTo(updated);
+    call(put(path), s.a(), Map.of("livros", List.of()), 400);
+    call(put(path), s.a(), Map.of("livros", valid.get("livros"), "mensagem", "a".repeat(301)), 400);
+    var changedRecipient = new HashMap<>(valid);
+    changedRecipient.put("destinatarioId", c.id());
+    call(put(path), s.a(), changedRecipient, 400);
+    call(put("/propostas/" + UUID.randomUUID()), s.a(), valid, 404);
+    // An unchanged association can be deleted and inserted atomically.
+    unavailable.put("disponivel", true);
+    call(put("/livros/" + z), s.a(), unavailable, 200);
+    call(put(path), s.a(), valid, 200);
+    action(s, "aceitar", s.b(), 200);
+    call(put(path), s.a(), valid, 409);
+    call(delete(path), s.a(), null, 409);
+  }
+
+  @Test
+  void proposalDeletionHidesRecordButPreservesCompositionAndParticipantFiltering()
+      throws Exception {
+    var s = setup();
+    var c = account("carla");
+    String path = "/propostas/" + s.proposal();
+    call(get("/propostas"), null, null, 401);
+    call(delete(path), s.b(), null, 403);
+    call(delete(path), c, null, 403);
+    assertThat(call(get("/propostas"), c, null, 200).get("totalElements").asInt()).isZero();
+    UUID other = proposal(s.a(), s.b(), s.x(), s.y());
+    var list =
+        call(
+            get("/propostas?status=PENDENTE&participacao=ENVIADAS&size=1&sort=criadoEm,asc"),
+            s.a(),
+            null,
+            200);
+    assertThat(list.get("totalElements").asInt()).isEqualTo(2);
+    assertThat(
+            call(get("/propostas?participacao=RECEBIDAS"), s.a(), null, 200)
+                .get("totalElements")
+                .asInt())
+        .isZero();
+    call(delete(path), s.a(), null, 204);
+    var deleted = proposalRepository.findById(s.proposal()).orElseThrow();
+    assertThat(deleted.excluida).isTrue();
+    assertThat(deleted.status).isEqualTo(Status.CANCELADA);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM proposta_livros WHERE proposta_id=?",
+                Integer.class,
+                s.proposal()))
+        .isEqualTo(2);
+    call(get(path), s.a(), null, 404);
+    call(delete(path), s.a(), null, 404);
+    call(put(path), s.a(), replacement(s.x(), s.y(), ""), 404);
+    action(s, "aceitar", s.b(), 404);
+    call(post(path + "/avaliacoes"), s.a(), Map.of("nota", 5), 404);
+    for (String route : List.of("/propostas", "/usuarios/" + s.a().id() + "/propostas")) {
+      var remaining = call(get(route), s.a(), null, 200);
+      assertThat(remaining.get("totalElements").asInt()).isEqualTo(1);
+      assertThat(remaining.at("/content/0/id").asText()).isEqualTo(other.toString());
+    }
+    assertThat(books.findById(s.x()).orElseThrow().disponivel).isTrue();
+    call(delete("/livros/" + s.x()), s.a(), null, 409);
+    call(delete("/propostas/" + UUID.randomUUID()), s.a(), null, 404);
+    for (String invalid : List.of("size=101", "page=-1", "sort=mensagem,asc"))
+      call(get("/propostas?" + invalid), s.a(), null, 400);
+  }
+
+  @Test
+  void reviewCrudPreservesIdentityAndDeletedReviewCannotBeRecreated() throws Exception {
+    var s = setup();
+    var c = account("carla");
+    action(s, "aceitar", s.b(), 200);
+    action(s, "concluir", s.a(), 200);
+    var created =
+        mvc.perform(
+                post("/propostas/" + s.proposal() + "/avaliacoes")
+                    .header("Authorization", "Bearer " + s.a().token())
+                    .contentType("application/json")
+                    .content("{\"nota\":5,\"comentario\":\"Boa\"}"))
+            .andExpect(status().isCreated())
+            .andReturn();
+    var review = json.readTree(created.getResponse().getContentAsString());
+    String path = "/avaliacoes/" + review.get("id").asText();
+    assertThat(created.getResponse().getHeader("Location")).isEqualTo(path);
+    call(get("/avaliacoes"), null, null, 401);
+    var persisted = call(get(path), c, null, 200);
+    assertThat(Instant.parse(persisted.get("criadoEm").asText()))
+        .isCloseTo(
+            Instant.parse(review.get("criadoEm").asText()),
+            org.assertj.core.api.Assertions.within(1, java.time.temporal.ChronoUnit.MICROS));
+    review = persisted;
+    call(put(path), s.b(), Map.of("nota", 3), 403);
+    call(delete(path), c, null, 403);
+    call(put(path), s.a(), Map.of("nota", 0), 400);
+    call(put(path), s.a(), Map.of("nota", 4.5), 400);
+    call(put(path), s.a(), Map.of("nota", 6), 400);
+    call(put(path), s.a(), Map.of("nota", 3, "comentario", "a".repeat(301)), 400);
+    call(put(path), s.a(), Map.of("nota", 3, "avaliadoId", c.id()), 400);
+    var updated = call(put(path), s.a(), Map.of("nota", 3, "comentario", "Atualizada"), 200);
+    for (String field : List.of("id", "propostaId", "avaliadorId", "avaliadoId", "criadoEm"))
+      assertThat(updated.get(field)).isEqualTo(review.get(field));
+    var received = call(get("/usuarios/" + s.b().id() + "/avaliacoes"), c, null, 200);
+    assertThat(received.get("media").asDouble()).isEqualTo(3);
+    call(delete(path), s.a(), null, 204);
+    call(get(path), c, null, 404);
+    call(delete(path), s.a(), null, 404);
+    call(put(path), s.a(), Map.of("nota", 4), 404);
+    call(post("/propostas/" + s.proposal() + "/avaliacoes"), s.a(), Map.of("nota", 4), 409);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT excluida FROM avaliacoes WHERE id=?",
+                Boolean.class,
+                UUID.fromString(review.get("id").asText())))
+        .isTrue();
+    var empty = call(get("/usuarios/" + s.b().id() + "/avaliacoes"), c, null, 200);
+    assertThat(empty.get("media").isNull()).isTrue();
+    assertThat(empty.get("quantidadeTotal").asInt()).isZero();
+    assertThat(empty.at("/avaliacoes/totalElements").asInt()).isZero();
+    assertThat(call(get("/avaliacoes"), c, null, 200).get("totalElements").asInt()).isZero();
+    String missing = "/avaliacoes/" + UUID.randomUUID();
+    call(get(missing), c, null, 404);
+    call(put(missing), c, Map.of("nota", 4), 404);
+    call(delete(missing), c, null, 404);
+  }
+
+  @Test
+  void reviewFiltersCombinedSortingAndAggregatesExcludeDeletedRecords() throws Exception {
+    var s = setup();
+    action(s, "aceitar", s.b(), 200);
+    action(s, "concluir", s.a(), 200);
+    var first =
+        call(post("/propostas/" + s.proposal() + "/avaliacoes"), s.a(), Map.of("nota", 5), 201);
+    call(post("/propostas/" + s.proposal() + "/avaliacoes"), s.b(), Map.of("nota", 4), 201);
+    UUID next = proposal(s.a(), s.b(), s.y(), s.x());
+    call(patch("/propostas/" + next + "/aceitar"), s.b(), null, 200);
+    call(patch("/propostas/" + next + "/concluir"), s.a(), null, 200);
+    call(post("/propostas/" + next + "/avaliacoes"), s.a(), Map.of("nota", 3), 201);
+    var combined =
+        call(
+            get(
+                "/avaliacoes?propostaId="
+                    + s.proposal()
+                    + "&avaliadoId="
+                    + s.b().id()
+                    + "&sort=nota,asc&size=1"),
+            s.a(),
+            null,
+            200);
+    assertThat(combined.get("totalElements").asInt()).isEqualTo(1);
+    assertThat(combined.at("/content/0/id").asText()).isEqualTo(first.get("id").asText());
+    var sorted =
+        call(
+            get("/avaliacoes?avaliadoId=" + s.b().id() + "&sort=nota,asc&size=1"),
+            s.a(),
+            null,
+            200);
+    assertThat(sorted.get("totalElements").asInt()).isEqualTo(2);
+    assertThat(sorted.at("/content/0/nota").asInt()).isEqualTo(3);
+    call(delete("/avaliacoes/" + first.get("id").asText()), s.a(), null, 204);
+    var received = call(get("/usuarios/" + s.b().id() + "/avaliacoes?size=1"), s.a(), null, 200);
+    assertThat(received.get("media").asDouble()).isEqualTo(3);
+    assertThat(received.get("quantidadeTotal").asInt()).isEqualTo(1);
+    assertThat(
+            call(
+                    get("/avaliacoes?propostaId=" + s.proposal() + "&avaliadoId=" + s.b().id()),
+                    s.a(),
+                    null,
+                    200)
+                .get("totalElements")
+                .asInt())
+        .isZero();
+    for (String invalid : List.of("size=101", "page=-1", "sort=comentario,asc"))
+      call(get("/avaliacoes?" + invalid), s.a(), null, 400);
+  }
+
+  @Test
+  void migrationFromV2KeepsDataAndBackfillsSoftDeletionFlags() throws Exception {
+    String schema = "v2_" + UUID.randomUUID().toString().replace("-", "");
+    var s = setup();
+    try {
+      org.flywaydb.core.Flyway.configure()
+          .dataSource(DB.getJdbcUrl(), DB.getUsername(), DB.getPassword())
+          .schemas(schema)
+          .defaultSchema(schema)
+          .target("2")
+          .load()
+          .migrate();
+      try (var connection =
+          java.sql.DriverManager.getConnection(
+              DB.getJdbcUrl(), DB.getUsername(), DB.getPassword())) {
+        connection.setSchema(schema);
+        var old =
+            new JdbcTemplate(
+                new org.springframework.jdbc.datasource.SingleConnectionDataSource(
+                    connection, true));
+        for (String table : List.of("usuarios", "livros", "propostas", "proposta_livros"))
+          old.execute(
+              "INSERT INTO "
+                  + table
+                  + " SELECT "
+                  + (table.equals("propostas")
+                      ? "id,proponente_id,destinatario_id,mensagem,status,criado_em"
+                      : "*")
+                  + " FROM public."
+                  + table);
+        old.update("UPDATE propostas SET status='CONCLUIDA'");
+        UUID id = UUID.randomUUID();
+        old.update(
+            "INSERT INTO avaliacoes(id,proposta_id,avaliador_id,avaliado_id,nota,criado_em) VALUES"
+                + " (?,?,?,?,5,now())",
+            id,
+            s.proposal(),
+            s.a().id(),
+            s.b().id());
+        org.flywaydb.core.Flyway.configure()
+            .dataSource(DB.getJdbcUrl(), DB.getUsername(), DB.getPassword())
+            .schemas(schema)
+            .defaultSchema(schema)
+            .load()
+            .migrate();
+        assertThat(
+                old.queryForObject(
+                    "SELECT excluida FROM propostas WHERE id=?", Boolean.class, s.proposal()))
+            .isFalse();
+        assertThat(
+                old.queryForObject("SELECT excluida FROM avaliacoes WHERE id=?", Boolean.class, id))
+            .isFalse();
+        assertThat(old.queryForObject("SELECT count(*) FROM proposta_livros", Integer.class))
+            .isEqualTo(2);
+        assertThat(old.queryForObject("SELECT nota FROM avaliacoes WHERE id=?", Integer.class, id))
+            .isEqualTo(5);
+      }
+    } finally {
+      jdbc.execute("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
+    }
+  }
+
+  @Test
+  void openApiIncludesEveryCrudAndSpecificUpdateSchemas() throws Exception {
+    var api = call(get("/v3/api-docs"), null, null, 200);
+    for (String resource : List.of("usuarios", "categorias", "livros", "propostas", "avaliacoes")) {
+      assertThat(api.path("paths").path("/" + resource).has("get")).isTrue();
+      for (String method : List.of("get", "put", "delete"))
+        assertThat(api.path("paths").path("/" + resource + "/{id}").has(method)).isTrue();
+    }
+    for (String dto :
+        List.of(
+            "UsuarioAtualizacao",
+            "CategoriaEntrada",
+            "PropostaAtualizacao",
+            "AvaliacaoAtualizacao",
+            "PerfilUsuario")) assertThat(api.path("components").path("schemas").has(dto)).isTrue();
+    assertThat(api.path("components").path("schemas").has("Usuario")).isFalse();
   }
 }
