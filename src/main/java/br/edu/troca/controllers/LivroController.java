@@ -3,6 +3,11 @@ package br.edu.troca.controllers;
 import br.edu.troca.dtos.Dtos.*;
 import br.edu.troca.models.Condicao;
 import br.edu.troca.services.*;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.UUID;
@@ -11,6 +16,50 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 
+@ApiResponses({
+  @ApiResponse(
+      responseCode = "400",
+      description = "Entrada ou paginação inválida",
+      content =
+          @Content(
+              mediaType = "application/problem+json",
+              schema = @Schema(implementation = org.springframework.http.ProblemDetail.class))),
+  @ApiResponse(
+      responseCode = "401",
+      description = "Credencial ausente, inválida, expirada ou conta excluída",
+      content =
+          @Content(
+              mediaType = "application/problem+json",
+              schema = @Schema(implementation = org.springframework.http.ProblemDetail.class))),
+  @ApiResponse(
+      responseCode = "403",
+      description = "Operação não permitida ao autenticado",
+      content =
+          @Content(
+              mediaType = "application/problem+json",
+              schema = @Schema(implementation = org.springframework.http.ProblemDetail.class))),
+  @ApiResponse(
+      responseCode = "404",
+      description = "Recurso inexistente ou excluído",
+      content =
+          @Content(
+              mediaType = "application/problem+json",
+              schema = @Schema(implementation = org.springframework.http.ProblemDetail.class))),
+  @ApiResponse(
+      responseCode = "409",
+      description = "Duplicidade, vínculo histórico, estado ou conflito concorrente",
+      content =
+          @Content(
+              mediaType = "application/problem+json",
+              schema = @Schema(implementation = org.springframework.http.ProblemDetail.class))),
+  @ApiResponse(
+      responseCode = "500",
+      description = "Erro interno no servidor",
+      content =
+          @Content(
+              mediaType = "application/problem+json",
+              schema = @Schema(implementation = org.springframework.http.ProblemDetail.class)))
+})
 @RestController
 public class LivroController {
   private final LivroService books;
@@ -19,6 +68,10 @@ public class LivroController {
     books = i;
   }
 
+  @Operation(
+      summary = "Cadastrar livro",
+      description = "Dono vem do JWT. Categoria deve existir. Retorna 201 e Location.")
+  @ApiResponse(responseCode = "201", description = "Sucesso")
   @PostMapping("/livros")
   public ResponseEntity<LivroSaida> criar(
       @AuthenticationPrincipal Jwt jwt, @Valid @RequestBody LivroEntrada in) {
@@ -26,11 +79,17 @@ public class LivroController {
     return ResponseEntity.created(URI.create("/livros/" + i.id())).body(i);
   }
 
+  @Operation(summary = "Consultar livro", description = "Qualquer autenticado.")
+  @ApiResponse(responseCode = "200", description = "Sucesso")
   @GetMapping("/livros/{id}")
   public LivroSaida consultar(@PathVariable UUID id) {
     return books.consultar(id);
   }
 
+  @Operation(
+      summary = "Atualizar livro",
+      description = "Somente o dono; livro reservado retorna 409.")
+  @ApiResponse(responseCode = "200", description = "Sucesso")
   @PutMapping("/livros/{id}")
   public LivroSaida atualizar(
       @AuthenticationPrincipal Jwt jwt,
@@ -39,12 +98,23 @@ public class LivroController {
     return books.atualizar(UUID.fromString(jwt.getSubject()), id, in);
   }
 
+  @Operation(
+      summary = "Excluir livro",
+      description =
+          "Somente o dono; qualquer histórico de propostas impede exclusão e retorna 409.")
+  @ApiResponse(responseCode = "204", description = "Sucesso", content = @Content)
   @DeleteMapping("/livros/{id}")
   public ResponseEntity<Void> excluir(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
     books.excluir(UUID.fromString(jwt.getSubject()), id);
     return ResponseEntity.noContent().build();
   }
 
+  @Operation(
+      summary = "Listar livros",
+      description =
+          "Combina categoriaId, condicao, disponivel, donoId e titulo. page inicia em 0; size"
+              + " padrão 20, máximo 100. sort: titulo ou criadoEm; desempate por ID.")
+  @ApiResponse(responseCode = "200", description = "Sucesso")
   @GetMapping("/livros")
   public Pagina<LivroSaida> listar(
       @RequestParam(required = false) UUID categoriaId,
@@ -62,14 +132,5 @@ public class LivroController {
         donoId,
         titulo,
         Pages.of(page, size, sort, "criadoEm,desc", "criadoEm", "titulo"));
-  }
-
-  @GetMapping("/categorias")
-  public Pagina<CategoriaSaida> categorias(
-      @RequestParam(required = false) String nome,
-      @RequestParam(defaultValue = "0") int page,
-      @RequestParam(defaultValue = "20") int size,
-      @RequestParam(required = false) String sort) {
-    return books.categorias(nome, Pages.of(page, size, sort, "nome,asc", "nome"));
   }
 }

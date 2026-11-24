@@ -111,19 +111,4 @@ public class LivroService {
   static String escape(String s) {
     return s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
   }
-
-  public Pagina<CategoriaSaida> categorias(String nome, Pageable page) {
-    return Pagina.of(
-        categories
-            .findAll(
-                (r, q, b) ->
-                    nome == null
-                        ? b.conjunction()
-                        : b.like(
-                            b.lower(r.get("nome")),
-                            "%" + escape(nome.toLowerCase(Locale.ROOT)) + "%",
-                            '\\'),
-                page)
-            .map(CategoriaSaida::of));
-  }
 }
