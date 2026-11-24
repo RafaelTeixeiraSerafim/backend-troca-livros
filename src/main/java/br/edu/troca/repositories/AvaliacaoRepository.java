@@ -9,9 +9,9 @@ public interface AvaliacaoRepository
 
   boolean existsByAvaliadorIdOrAvaliadoId(java.util.UUID avaliador, java.util.UUID avaliado);
 
-  long countByAvaliadoId(java.util.UUID id);
+  long countByAvaliadoIdAndExcluidaFalse(java.util.UUID id);
 
   @org.springframework.data.jpa.repository.Query(
-      "select avg(a.nota) from Avaliacao a where a.avaliado.id=:id")
+      "select avg(a.nota) from Avaliacao a where a.avaliado.id=:id and a.excluida=false")
   Double media(@org.springframework.data.repository.query.Param("id") java.util.UUID id);
 }

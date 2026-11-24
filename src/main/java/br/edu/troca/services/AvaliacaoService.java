@@ -43,6 +43,49 @@ public class AvaliacaoService {
     return AvaliacaoSaida.of(reviews.saveAndFlush(a));
   }
 
+  private Avaliacao get(UUID id) {
+    return reviews.findById(id).filter(a -> !a.excluida).orElseThrow(ApiException::missing);
+  }
+
+  public AvaliacaoSaida consultar(UUID id) {
+    return AvaliacaoSaida.of(get(id));
+  }
+
+  public Pagina<AvaliacaoSaida> listar(UUID proposta, UUID avaliado, Pageable page) {
+    return Pagina.of(
+        reviews
+            .findAll(
+                (r, q, b) ->
+                    b.and(
+                        b.isFalse(r.get("excluida")),
+                        proposta == null
+                            ? b.conjunction()
+                            : b.equal(r.get("proposta").get("id"), proposta),
+                        avaliado == null
+                            ? b.conjunction()
+                            : b.equal(r.get("avaliado").get("id"), avaliado)),
+                page)
+            .map(AvaliacaoSaida::of));
+  }
+
+  @Transactional
+  public AvaliacaoSaida atualizar(UUID user, UUID id, AvaliacaoAtualizacao in) {
+    lock.acquire();
+    var a = get(id);
+    if (!a.avaliador.id.equals(user)) throw ApiException.forbidden();
+    a.nota = in.nota();
+    a.comentario = in.comentario();
+    return AvaliacaoSaida.of(a);
+  }
+
+  @Transactional
+  public void excluir(UUID user, UUID id) {
+    lock.acquire();
+    var a = get(id);
+    if (!a.avaliador.id.equals(user)) throw ApiException.forbidden();
+    a.excluida = true;
+  }
+
   @Transactional(
       readOnly = true,
       isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
@@ -51,9 +94,14 @@ public class AvaliacaoService {
     return new AvaliacoesRecebidas(
         Pagina.of(
             reviews
-                .findAll((r, q, b) -> b.equal(r.get("avaliado").get("id"), user), page)
+                .findAll(
+                    (r, q, b) ->
+                        b.and(
+                            b.isFalse(r.get("excluida")),
+                            b.equal(r.get("avaliado").get("id"), user)),
+                    page)
                 .map(AvaliacaoSaida::of)),
         reviews.media(user),
-        reviews.countByAvaliadoId(user));
+        reviews.countByAvaliadoIdAndExcluidaFalse(user));
   }
 }
