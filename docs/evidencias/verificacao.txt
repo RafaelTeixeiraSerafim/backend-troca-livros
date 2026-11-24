@@ -1,0 +1,27 @@
+Data local: 23/11/2026 (America/Sao_Paulo)
+Comando: ./mvnw verify
+Java: 21
+Banco: PostgreSQL 17 real via Testcontainers
+Flyway: V1, V2 e V3; validação Hibernate habilitada
+
+br.edu.troca.ApiErrorsTest: 1 testes; falhas=0; erros=0; ignorados=0
+br.edu.troca.ApiIntegrationTest: 23 testes; falhas=0; erros=0; ignorados=0
+br.edu.troca.PropostaServiceTest: 4 testes; falhas=0; erros=0; ignorados=0
+
+Tests run: 28, Failures: 0, Errors: 0, Skipped: 0
+BUILD SUCCESS
+
+Preservados os 17 testes anteriores.
+Incluídos 10 testes HTTP de CRUD, privacidade, filtros, exclusão lógica,
+migração V2->V3 e OpenAPI, mais 1 teste de 500 público genérico e log no servidor.
+SQL manual comparado com Flyway: colunas, tipos, nulabilidade,
+comprimentos, valores padrão e categorias iniciais.
+
+Roteiro: python3 scripts/smoke.py
+Aplicação empacotada iniciada em PostgreSQL 17 vazio com V1/V2/V3.
+Resultado: 68 requisições HTTP validadas.
+OpenAPI: conferidos GET de cada coleção e GET/PUT/DELETE de cada recurso;
+respostas DELETE documentadas como 204.
+Evidência: docs/evidencias/http.json
+
+Este arquivo é um resumo dos relatórios reais, sem dados de conexão.

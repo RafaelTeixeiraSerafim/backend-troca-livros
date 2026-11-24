@@ -1,0 +1,456 @@
+{
+  "resultado": "CRUD, filtros, validação e troca validados",
+  "requisicoes": [
+    {
+      "metodo": "POST",
+      "rota": "/usuarios",
+      "status": 201
+    },
+    {
+      "metodo": "POST",
+      "rota": "/auth/login",
+      "status": 200
+    },
+    {
+      "metodo": "POST",
+      "rota": "/usuarios",
+      "status": 201
+    },
+    {
+      "metodo": "POST",
+      "rota": "/auth/login",
+      "status": 200
+    },
+    {
+      "metodo": "POST",
+      "rota": "/usuarios",
+      "status": 201
+    },
+    {
+      "metodo": "POST",
+      "rota": "/auth/login",
+      "status": 200
+    },
+    {
+      "metodo": "GET",
+      "rota": "/usuarios",
+      "status": 401
+    },
+    {
+      "metodo": "PUT",
+      "rota": "/usuarios/260870bc-a430-4b8c-80d0-3372d9d99fec",
+      "status": 200
+    },
+    {
+      "metodo": "PUT",
+      "rota": "/usuarios/2197260f-67b7-4097-a86a-38617397002f",
+      "status": 200
+    },
+    {
+      "metodo": "GET",
+      "rota": "/usuarios/260870bc-a430-4b8c-80d0-3372d9d99fec",
+      "status": 200
+    },
+    {
+      "metodo": "GET",
+      "rota": "/usuarios/260870bc-a430-4b8c-80d0-3372d9d99fec",
+      "status": 200
+    },
+    {
+      "metodo": "PUT",
+      "rota": "/usuarios/260870bc-a430-4b8c-80d0-3372d9d99fec",
+      "status": 403
+    },
+    {
+      "metodo": "PUT",
+      "rota": "/usuarios/260870bc-a430-4b8c-80d0-3372d9d99fec",
+      "status": 400
+    },
+    {
+      "metodo": "GET",
+      "rota": "/usuarios?nome=ANA&curso=e3275151b16d&size=1&sort=nome,asc",
+      "status": 200
+    },
+    {
+      "metodo": "DELETE",
+      "rota": "/usuarios/88607e86-79d5-4f7e-9c97-45ef845bf51b",
+      "status": 204
+    },
+    {
+      "metodo": "GET",
+      "rota": "/livros",
+      "status": 401
+    },
+    {
+      "metodo": "GET",
+      "rota": "/usuarios/88607e86-79d5-4f7e-9c97-45ef845bf51b",
+      "status": 404
+    },
+    {
+      "metodo": "POST",
+      "rota": "/categorias",
+      "status": 201
+    },
+    {
+      "metodo": "GET",
+      "rota": "/categorias/6870aa0f-2b0e-4748-87b4-abde3fc70242",
+      "status": 200
+    },
+    {
+      "metodo": "PUT",
+      "rota": "/categorias/6870aa0f-2b0e-4748-87b4-abde3fc70242",
+      "status": 200
+    },
+    {
+      "metodo": "POST",
+      "rota": "/categorias",
+      "status": 409
+    },
+    {
+      "metodo": "POST",
+      "rota": "/categorias",
+      "status": 400
+    },
+    {
+      "metodo": "GET",
+      "rota": "/categorias?nome=e3275151b16d&sort=nome,asc&size=1",
+      "status": 200
+    },
+    {
+      "metodo": "POST",
+      "rota": "/categorias",
+      "status": 201
+    },
+    {
+      "metodo": "DELETE",
+      "rota": "/categorias/fe672e52-1b22-49b1-831c-3b3c31b206f6",
+      "status": 204
+    },
+    {
+      "metodo": "GET",
+      "rota": "/categorias/fe672e52-1b22-49b1-831c-3b3c31b206f6",
+      "status": 404
+    },
+    {
+      "metodo": "POST",
+      "rota": "/livros",
+      "status": 201
+    },
+    {
+      "metodo": "POST",
+      "rota": "/livros",
+      "status": 201
+    },
+    {
+      "metodo": "POST",
+      "rota": "/livros",
+      "status": 201
+    },
+    {
+      "metodo": "GET",
+      "rota": "/livros/9d10470b-30de-4930-96cd-2fc085127940",
+      "status": 200
+    },
+    {
+      "metodo": "PUT",
+      "rota": "/livros/9d10470b-30de-4930-96cd-2fc085127940",
+      "status": 200
+    },
+    {
+      "metodo": "DELETE",
+      "rota": "/livros/9d10470b-30de-4930-96cd-2fc085127940",
+      "status": 403
+    },
+    {
+      "metodo": "DELETE",
+      "rota": "/livros/9d10470b-30de-4930-96cd-2fc085127940",
+      "status": 204
+    },
+    {
+      "metodo": "GET",
+      "rota": "/livros/9d10470b-30de-4930-96cd-2fc085127940",
+      "status": 404
+    },
+    {
+      "metodo": "DELETE",
+      "rota": "/categorias/6870aa0f-2b0e-4748-87b4-abde3fc70242",
+      "status": 409
+    },
+    {
+      "metodo": "DELETE",
+      "rota": "/usuarios/260870bc-a430-4b8c-80d0-3372d9d99fec",
+      "status": 409
+    },
+    {
+      "metodo": "GET",
+      "rota": "/livros?categoriaId=6870aa0f-2b0e-4748-87b4-abde3fc70242&condicao=USADO&disponivel=true&donoId=260870bc-a430-4b8c-80d0-3372d9d99fec&titulo=c%C3%A1lc&sort=titulo,asc&size=1",
+      "status": 200
+    },
+    {
+      "metodo": "GET",
+      "rota": "/livros?size=101",
+      "status": 400
+    },
+    {
+      "metodo": "POST",
+      "rota": "/propostas",
+      "status": 201
+    },
+    {
+      "metodo": "DELETE",
+      "rota": "/propostas/be162215-093a-476b-a6b0-b1ca8c878027",
+      "status": 403
+    },
+    {
+      "metodo": "DELETE",
+      "rota": "/propostas/be162215-093a-476b-a6b0-b1ca8c878027",
+      "status": 204
+    },
+    {
+      "metodo": "GET",
+      "rota": "/propostas/be162215-093a-476b-a6b0-b1ca8c878027",
+      "status": 404
+    },
+    {
+      "metodo": "POST",
+      "rota": "/propostas",
+      "status": 201
+    },
+    {
+      "metodo": "PUT",
+      "rota": "/propostas/f9a5d019-869a-48a3-8263-8e4e43d66651",
+      "status": 403
+    },
+    {
+      "metodo": "PUT",
+      "rota": "/propostas/f9a5d019-869a-48a3-8263-8e4e43d66651",
+      "status": 200
+    },
+    {
+      "metodo": "PUT",
+      "rota": "/propostas/f9a5d019-869a-48a3-8263-8e4e43d66651",
+      "status": 409
+    },
+    {
+      "metodo": "GET",
+      "rota": "/propostas/f9a5d019-869a-48a3-8263-8e4e43d66651",
+      "status": 200
+    },
+    {
+      "metodo": "GET",
+      "rota": "/propostas?status=PENDENTE&participacao=ENVIADAS&sort=criadoEm,asc&size=1",
+      "status": 200
+    },
+    {
+      "metodo": "GET",
+      "rota": "/usuarios/260870bc-a430-4b8c-80d0-3372d9d99fec/propostas?participacao=ENVIADAS",
+      "status": 200
+    },
+    {
+      "metodo": "PATCH",
+      "rota": "/propostas/f9a5d019-869a-48a3-8263-8e4e43d66651/aceitar",
+      "status": 200
+    },
+    {
+      "metodo": "GET",
+      "rota": "/livros/bb4c4aea-d7a2-4547-b8bc-0466cb7a2fea",
+      "status": 200
+    },
+    {
+      "metodo": "PUT",
+      "rota": "/livros/bb4c4aea-d7a2-4547-b8bc-0466cb7a2fea",
+      "status": 409
+    },
+    {
+      "metodo": "PATCH",
+      "rota": "/propostas/f9a5d019-869a-48a3-8263-8e4e43d66651/concluir",
+      "status": 200
+    },
+    {
+      "metodo": "GET",
+      "rota": "/livros/bb4c4aea-d7a2-4547-b8bc-0466cb7a2fea",
+      "status": 200
+    },
+    {
+      "metodo": "GET",
+      "rota": "/livros/7124d4ce-3c25-4330-824c-d32f6e570f28",
+      "status": 200
+    },
+    {
+      "metodo": "POST",
+      "rota": "/propostas/f9a5d019-869a-48a3-8263-8e4e43d66651/avaliacoes",
+      "status": 201
+    },
+    {
+      "metodo": "POST",
+      "rota": "/propostas/f9a5d019-869a-48a3-8263-8e4e43d66651/avaliacoes",
+      "status": 201
+    },
+    {
+      "metodo": "GET",
+      "rota": "/avaliacoes/e663b68c-936d-4dea-bb5c-0b2525521790",
+      "status": 200
+    },
+    {
+      "metodo": "PUT",
+      "rota": "/avaliacoes/e663b68c-936d-4dea-bb5c-0b2525521790",
+      "status": 403
+    },
+    {
+      "metodo": "PUT",
+      "rota": "/avaliacoes/e663b68c-936d-4dea-bb5c-0b2525521790",
+      "status": 400
+    },
+    {
+      "metodo": "PUT",
+      "rota": "/avaliacoes/e663b68c-936d-4dea-bb5c-0b2525521790",
+      "status": 200
+    },
+    {
+      "metodo": "GET",
+      "rota": "/avaliacoes?propostaId=f9a5d019-869a-48a3-8263-8e4e43d66651&avaliadoId=2197260f-67b7-4097-a86a-38617397002f&sort=nota,desc&size=1",
+      "status": 200
+    },
+    {
+      "metodo": "GET",
+      "rota": "/usuarios/2197260f-67b7-4097-a86a-38617397002f/avaliacoes?size=1",
+      "status": 200
+    },
+    {
+      "metodo": "DELETE",
+      "rota": "/avaliacoes/e663b68c-936d-4dea-bb5c-0b2525521790",
+      "status": 204
+    },
+    {
+      "metodo": "GET",
+      "rota": "/avaliacoes/e663b68c-936d-4dea-bb5c-0b2525521790",
+      "status": 404
+    },
+    {
+      "metodo": "POST",
+      "rota": "/propostas/f9a5d019-869a-48a3-8263-8e4e43d66651/avaliacoes",
+      "status": 409
+    },
+    {
+      "metodo": "GET",
+      "rota": "/usuarios/2197260f-67b7-4097-a86a-38617397002f/avaliacoes",
+      "status": 200
+    },
+    {
+      "metodo": "GET",
+      "rota": "/avaliacoes?propostaId=f9a5d019-869a-48a3-8263-8e4e43d66651&avaliadoId=2197260f-67b7-4097-a86a-38617397002f",
+      "status": 200
+    }
+  ],
+  "exemplos": {
+    "validacao": {
+      "type": "about:blank",
+      "title": "Bad Request",
+      "status": 400,
+      "detail": "Verifique os campos informados",
+      "instance": "/usuarios/260870bc-a430-4b8c-80d0-3372d9d99fec",
+      "code": "ENTRADA_INVALIDA",
+      "errors": [
+        {
+          "message": "must not be blank",
+          "field": "nome"
+        }
+      ]
+    },
+    "paginaUsuarios": {
+      "content": [
+        {
+          "id": "260870bc-a430-4b8c-80d0-3372d9d99fec",
+          "nome": "Ana",
+          "curso": "e3275151b16d"
+        }
+      ],
+      "page": 0,
+      "size": 1,
+      "totalElements": 1,
+      "totalPages": 1
+    },
+    "conflito": {
+      "type": "about:blank",
+      "title": "Conflict",
+      "status": 409,
+      "detail": "Categoria já cadastrada",
+      "instance": "/categorias",
+      "code": "CONFLITO"
+    },
+    "paginaLivros": {
+      "content": [
+        {
+          "id": "bb4c4aea-d7a2-4547-b8bc-0466cb7a2fea",
+          "titulo": "Cálculo I",
+          "autor": "Autor de demonstração",
+          "isbn": null,
+          "descricao": null,
+          "condicao": "USADO",
+          "disponivel": true,
+          "donoId": "260870bc-a430-4b8c-80d0-3372d9d99fec",
+          "categoriaId": "6870aa0f-2b0e-4748-87b4-abde3fc70242",
+          "criadoEm": "2026-11-24T01:22:44.508382Z"
+        }
+      ],
+      "page": 0,
+      "size": 1,
+      "totalElements": 1,
+      "totalPages": 1
+    },
+    "paginaPropostas": {
+      "content": [
+        {
+          "id": "f9a5d019-869a-48a3-8263-8e4e43d66651",
+          "proponenteId": "260870bc-a430-4b8c-80d0-3372d9d99fec",
+          "destinatarioId": "2197260f-67b7-4097-a86a-38617397002f",
+          "mensagem": "Vamos trocar?",
+          "status": "PENDENTE",
+          "criadoEm": "2026-11-24T01:22:44.792603Z",
+          "livros": [
+            {
+              "livroId": "bb4c4aea-d7a2-4547-b8bc-0466cb7a2fea",
+              "lado": "OFERECIDO"
+            },
+            {
+              "livroId": "7124d4ce-3c25-4330-824c-d32f6e570f28",
+              "lado": "SOLICITADO"
+            }
+          ]
+        }
+      ],
+      "page": 0,
+      "size": 1,
+      "totalElements": 1,
+      "totalPages": 1
+    },
+    "paginaAvaliacoes": {
+      "content": [
+        {
+          "id": "e663b68c-936d-4dea-bb5c-0b2525521790",
+          "propostaId": "f9a5d019-869a-48a3-8263-8e4e43d66651",
+          "avaliadorId": "260870bc-a430-4b8c-80d0-3372d9d99fec",
+          "avaliadoId": "2197260f-67b7-4097-a86a-38617397002f",
+          "nota": 3,
+          "comentario": "Atualizada",
+          "criadoEm": "2026-11-24T01:22:45.119195Z"
+        }
+      ],
+      "page": 0,
+      "size": 1,
+      "totalElements": 1,
+      "totalPages": 1
+    },
+    "agregadosAposExclusao": {
+      "avaliacoes": {
+        "content": [],
+        "page": 0,
+        "size": 20,
+        "totalElements": 0,
+        "totalPages": 0
+      },
+      "media": null,
+      "quantidadeTotal": 0
+    }
+  }
+}

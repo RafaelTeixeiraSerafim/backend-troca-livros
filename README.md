@@ -12,6 +12,8 @@ Troca de livros no ambiente universitário, incentivando a circulação de exemp
 - Maria Joana Apolinario Ceron
 - Gabriel Bada
 
+Contribuições registradas no Git: Rafael estruturou a base Java/Spring, banco, autenticação, fluxo de troca, testes e documentação inicial. A complementação dos contratos CRUD, permissões, exclusões lógicas, testes e documentação foi registrada nesta entrega com a identidade local solicitada de Maria Joana (`MaJoApol`). O repositório não registra atribuições específicas de Gabriel; elas devem ser preenchidas pelos integrantes conforme o trabalho efetivamente realizado.
+
 ## Problemas
 
 O projeto busca resolver os seguintes problemas:
@@ -39,15 +41,10 @@ Ao aceitar uma proposta, os livros são reservados. Ao concluir, a propriedade d
 
 ## Diagramas
 
-### Estrutura de dados
+- [Modelo de dados: tabelas, campos e chaves](docs/diagramas/modelo-dados.md).
+- [Relacionamentos, composição e estados do domínio](docs/diagramas/relacionamentos-dominio.md).
 
-![Diagrama da estrutura de dados da troca de livros](docs/diagramas/modelo-dados.png)
-
-### Relacionamentos do domínio
-
-![Diagrama dos relacionamentos e enumerações do domínio](docs/diagramas/relacionamentos-dominio.png)
-
-Os diagramas fornecidos usam nomes em inglês; a implementação usa nomes em português. A entidade identificada como `book_condition` nos diagramas corresponde às avaliações e foi implementada como `avaliacoes`. A condição de conservação do livro é representada pelo enum `Condicao`.
+Os diagramas Mermaid são editáveis e usam os nomes reais da implementação. A condição do livro é o enum `Condicao`; `Avaliacao` representa a experiência da troca.
 
 ## Executar
 
@@ -65,7 +62,7 @@ docker compose up -d --wait
 
 Swagger: http://localhost:8080/swagger-ui.html. OpenAPI: http://localhost:8080/v3/api-docs. Use `Authorize` com o token recebido no login. A assinatura HS256 exige `JWT_SECRET` com pelo menos 32 bytes UTF-8; não existe segredo padrão. Validade: 3.600 segundos, com a tolerância de relógio padrão do Spring Security. Horários são `Instant` em UTC e `TIMESTAMPTZ` no PostgreSQL. O servidor inicia na porta 8080.
 
-Variáveis: `DB_URL` (padrão `jdbc:postgresql://localhost:5432/troca`), `DB_USER` (padrão `troca`), `DB_PASSWORD` e `JWT_SECRET` (obrigatórias). O Compose usa o usuário/senha exportados ou lê `.env`. Para dados demonstrativos, exporte `SPRING_PROFILES_ACTIVE=dev` e `DEMO_PASSWORD` (8–72 bytes UTF-8) antes de iniciar. Esse perfil cria Ana e Bruno (`ana@universidade.edu`, `bruno@universidade.edu`) e dois livros; sem o perfil há apenas três categorias iniciais. Não há CRUD adicional de usuários ou categorias, recuperação de senha, refresh token ou papéis administrativos.
+Variáveis: `DB_URL` (padrão `jdbc:postgresql://localhost:5432/troca`), `DB_USER` (padrão `troca`), `DB_PASSWORD` e `JWT_SECRET` (obrigatórias). O Compose usa o usuário/senha exportados ou lê `.env`. Para dados demonstrativos, exporte `SPRING_PROFILES_ACTIVE=dev` e `DEMO_PASSWORD` (8–72 bytes UTF-8) antes de iniciar. Esse perfil cria Ana e Bruno (`ana@universidade.edu`, `bruno@universidade.edu`) e dois livros; sem o perfil há apenas três categorias iniciais. A API inclui CRUD de usuários, categorias, livros, propostas e avaliações. Recuperação de senha, refresh token, papéis administrativos, carta-desafio e extras ficam fora deste escopo.
 
 ## Contrato HTTP
 
@@ -74,14 +71,25 @@ Todas as rotas exigem `Authorization: Bearer <token>`, exceto cadastro, login e 
 | Método | Rota | Comportamento |
 |---|---|---|
 | POST | `/usuarios` | Cadastro público; 201 |
+| GET | `/usuarios` | Perfis paginados; email somente do próprio usuário |
+| GET | `/usuarios/{id}` | Perfil com ID, nome e curso; email somente para o titular |
+| PUT | `/usuarios/{id}` | Somente titular; substitui nome e curso |
+| DELETE | `/usuarios/{id}` | Somente titular e sem vínculos; 204 ou 409 |
 | POST | `/auth/login` | Login público; 200 e `accessToken`, `tokenType`, `expiresIn` |
 | GET | `/categorias` | Listagem de categorias |
+| POST | `/categorias` | Qualquer autenticado cria; 201 |
+| GET | `/categorias/{id}` | Consultar categoria |
+| PUT | `/categorias/{id}` | Qualquer autenticado atualiza |
+| DELETE | `/categorias/{id}` | Sem livros vinculados; 204 ou 409 |
 | POST | `/livros` | Criar livro do usuário autenticado; 201 |
 | GET | `/livros` | Listagem de livros |
 | GET | `/livros/{id}` | Consultar livro |
 | PUT | `/livros/{id}` | Substituir dados editáveis; somente dono |
 | DELETE | `/livros/{id}` | Excluir livro sem histórico; 204 |
 | POST | `/propostas` | Criar proposta; 201 |
+| GET | `/propostas` | Listar somente propostas em que participa |
+| PUT | `/propostas/{id}` | Proponente substitui mensagem e livros em proposta pendente |
+| DELETE | `/propostas/{id}` | Proponente exclui logicamente proposta pendente; 204 |
 | GET | `/propostas/{id}` | Consultar; somente participantes |
 | GET | `/usuarios/{id}/propostas` | Listar; ID deve ser o usuário autenticado |
 | PATCH | `/propostas/{id}/aceitar` | Destinatário aceita proposta pendente |
@@ -89,9 +97,13 @@ Todas as rotas exigem `Authorization: Bearer <token>`, exceto cadastro, login e 
 | PATCH | `/propostas/{id}/cancelar` | Proponente cancela proposta pendente |
 | PATCH | `/propostas/{id}/concluir` | Qualquer participante conclui proposta aceita |
 | POST | `/propostas/{id}/avaliacoes` | Avaliar troca concluída; 201 |
+| GET | `/avaliacoes` | Listagem paginada de avaliações ativas |
+| GET | `/avaliacoes/{id}` | Consultar avaliação ativa |
+| PUT | `/avaliacoes/{id}` | Avaliador substitui nota e comentário |
+| DELETE | `/avaliacoes/{id}` | Avaliador exclui logicamente; 204 |
 | GET | `/usuarios/{id}/avaliacoes` | Avaliações recebidas e agregados; qualquer autenticado |
 
-Criações retornam `Location`. Consultas, atualizações e transições retornam 200. `Location` de cadastro identifica o usuário; não há GET individual de usuário. A avaliação aponta a coleção de avaliações do avaliado.
+Criações retornam 201 e `Location` da rota individual do recurso, inclusive `/avaliacoes/{id}`. Consultas, atualizações e transições retornam 200; exclusões retornam 204 sem corpo.
 
 Enums: `condicao`: `NOVO`, `SEMINOVO`, `USADO`; `lado`: `OFERECIDO`, `SOLICITADO`; `status`: `PENDENTE`, `ACEITA`, `RECUSADA`, `CANCELADA`, `CONCLUIDA`. IDs são UUID. O dono, proponente e avaliador vêm do JWT; o avaliado é o outro participante. Campos JSON desconhecidos são rejeitados.
 
@@ -103,12 +115,88 @@ Todas as listagens aceitam `page` (zero inicial), `size` (20 por padrão, de 1 a
 
 | Listagem | Filtros opcionais | Ordenação permitida | Padrão |
 |---|---|---|---|
+| Usuários | `nome`, `curso` | `nome`, `criadoEm` | `nome,asc` |
 | Livros | `categoriaId`, `condicao`, `disponivel`, `donoId`, `titulo` | `titulo`, `criadoEm` | `criadoEm,desc` |
 | Categorias | `nome` | `nome` | `nome,asc` |
 | Propostas | `status`, `participacao=ENVIADAS\|RECEBIDAS` | `criadoEm` | `criadoEm,desc` |
-| Avaliações | — | `criadoEm`, `nota` | `criadoEm,desc` |
+| Avaliações | `propostaId`, `avaliadoId` | `criadoEm`, `nota` | `criadoEm,desc` |
 
-Filtros são combinados com AND; título/nome procuram parte do texto sem distinguir maiúsculas (os caracteres `%` e `_` são literais). Avaliações retornam `{ "avaliacoes": <página>, "media": 4.5, "quantidadeTotal": 2 }`; média e quantidade consideram todas as avaliações recebidas, independentemente da página. Sem avaliações, `media` é `null`.
+Filtros são combinados com AND; título/nome/curso procuram parte do texto sem distinguir maiúsculas (os caracteres `%` e `_` são literais). `GET /avaliacoes` retorna a página padrão. `GET /usuarios/{id}/avaliacoes` retorna `{ "avaliacoes": <página>, "media": 4.5, "quantidadeTotal": 2 }`; média e quantidade consideram todas as avaliações recebidas, independentemente da página. Sem avaliações ativas, `media` é `null`.
+
+Exemplo de `GET /usuarios?nome=ana&curso=computa&size=1&sort=nome,asc` visto por outro usuário:
+
+```json
+{
+  "content": [{"id": "20000000-0000-0000-0000-000000000001", "nome": "Ana", "curso": "Computação"}],
+  "page": 0, "size": 1, "totalElements": 1, "totalPages": 1
+}
+```
+
+O próprio perfil inclui também `email`; nenhum contrato expõe senha/hash. Recurso excluído ou inexistente retorna 404; filtros por IDs sem resultados retornam página vazia.
+
+## DTOs e permissões
+
+Controllers recebem DTOs validados, delegam regras aos services e persistência aos repositories; entidades JPA permanecem internas.
+
+| Operação | DTO de entrada | Campos |
+|---|---|---|
+| Cadastro | `Cadastro` | nome, email, senha, curso opcional |
+| Login | `Login` | email, senha |
+| Atualizar usuário | `UsuarioAtualizacao` | nome, curso opcional |
+| Criar/atualizar categoria | `CategoriaEntrada` | nome |
+| Criar/atualizar livro | `LivroEntrada` | titulo, autor, isbn, descricao, condicao, categoriaId, disponivel |
+| Criar proposta | `PropostaEntrada` | destinatarioId, mensagem, livros |
+| Atualizar proposta | `PropostaAtualizacao` | mensagem, livros |
+| Livro na proposta | `LivroPropostaEntrada` | livroId, lado |
+| Criar avaliação | `AvaliacaoEntrada` | nota, comentario |
+| Atualizar avaliação | `AvaliacaoAtualizacao` | nota, comentario |
+
+Saídas: `UsuarioSaida` no cadastro, `PerfilUsuario` nas consultas/PUT, `CategoriaSaida`, `LivroSaida`, `PropostaSaida` (inclui `LivroPropostaSaida`), `AvaliacaoSaida`, `Token`, `Pagina<T>` e `AvaliacoesRecebidas`. Campos opcionais omitidos no PUT tornam-se nulos; no livro, `disponivel` omitido mantém o valor atual.
+
+Usuários autenticados podem consultar perfis. Somente o titular altera nome/curso e exclui a própria conta; email e senha não são aceitos no PUT. Conta com livros, propostas ou avaliações (inclusive histórico excluído) retorna 409 na exclusão. A exclusão permitida é física, e JWTs daquela conta passam a retornar 401 em todas as rotas protegidas.
+
+Qualquer autenticado mantém categorias. Nome obrigatório até 60 caracteres, removendo espaços nas extremidades e sem distinção de caixa na unicidade. Categoria usada por um livro retorna 409 na exclusão.
+
+Somente o proponente edita ou exclui proposta pendente. PUT mantém o destinatário e substitui mensagem e toda a composição, revalidando propriedade, disponibilidade, duplicidades e livros dos dois lados antes de persistir. Uma falha mantém a mensagem e associações anteriores. `PropostaLivro` é composição: nasce e é substituída pela proposta, aparece na resposta e acompanha sua exclusão lógica, sem CRUD independente. DELETE marca `CANCELADA` e `excluida=true`, preservando os registros e suas associações; consultas, transições e atualizações posteriores retornam 404 e listagens omitem o registro. PATCH cancelar mantém a proposta visível no histórico.
+
+Somente o avaliador altera nota/comentário ou exclui a avaliação. Proposta, avaliador e avaliado são imutáveis. DELETE marca `excluida=true`: o registro deixa consultas, média e contagem. A unicidade proposta/avaliador permanece no banco; excluir não permite avaliar novamente.
+
+## Erros HTTP
+
+Erros usam `application/problem+json` com `type`, `title`, `status`, `detail`, `code` e, para campos inválidos, `errors`. O campo `instance` pode identificar a rota.
+
+| Status | Situação |
+|---|---|
+| 400 | JSON, campos, UUID, enum, filtros ou paginação inválidos |
+| 401 | Credencial ausente, inválida, expirada ou conta excluída |
+| 403 | Operação de outro titular/proponente/avaliador ou consulta de proposta por terceiro |
+| 404 | Recurso inexistente ou excluído logicamente |
+| 409 | Duplicidade, histórico/referência, estado incompatível ou conflito concorrente |
+| 500 | Falha inesperada; mensagem pública genérica e exceção registrada no servidor |
+
+```json
+{
+  "type": "about:blank",
+  "title": "Conflict",
+  "status": 409,
+  "detail": "Categoria possui livros vinculados",
+  "code": "CONFLITO",
+  "instance": "/categorias/10000000-0000-0000-0000-000000000001"
+}
+```
+
+```json
+{
+  "type": "about:blank",
+  "title": "Bad Request",
+  "status": 400,
+  "detail": "Verifique os campos informados",
+  "code": "ENTRADA_INVALIDA",
+  "errors": [{"field": "nome", "message": "não deve estar em branco"}]
+}
+```
+
+O erro 500 retorna `code=ERRO_INTERNO` e `detail="Erro interno no servidor"`, sem detalhes da exceção.
 
 ## Exemplo
 
@@ -148,19 +236,21 @@ python3 scripts/smoke.py
 # Opcional: BASE_URL=http://localhost:8081 python3 scripts/smoke.py
 ```
 
-O script cria dois usuários e dois livros de teste, realiza a troca, verifica a transferência e publica as duas avaliações. Os dados ficam no banco.
+O script cria dados demonstrativos com identificadores únicos, cobre CRUD, permissões, filtros, validação, edição atômica, exclusões lógicas e o fluxo completo com transferência e avaliações. A saída JSON contém apenas requisições/status e respostas públicas selecionadas; não inclui tokens nem credenciais. Os dados históricos ficam no banco. Veja o [roteiro e as evidências reproduzíveis](docs/evidencias/README.md).
 
 ## Regras e concorrência
 
 Criar e aceitar exige disponibilidade e propriedade correta de todos os livros. Aceitar reserva todos os livros e cancela outras propostas pendentes que compartilhem qualquer um deles. Não se pode alterar livro reservado. Livros com qualquer histórico de proposta não podem ser excluídos. Alterações em propostas pendentes são permitidas; a aceitação revalida os dados. Concluir transfere a propriedade ao participante oposto e restaura a disponibilidade; os lados originais ficam preservados. Repetir transições ou avaliações retorna 409.
 
-As mutações de livros, propostas e avaliações adquirem primeiro um bloqueio pessimista transacional consultivo do PostgreSQL (`pg_advisory_xact_lock`), compartilhado entre instâncias, e depois bloqueiam os livros por UUID em ordem determinística (`FOR UPDATE`). O bloqueio global simplifica a garantia de ausência de reservas/transferências parciais e evita ciclos entre propostas que compartilham livros; em contrapartida, serializa essas mutações. Para este escopo acadêmico, prioriza consistência sobre vazão. Leituras continuam concorrentes. O timeout de espera é 10 segundos; conflitos de persistência são traduzidos para 409, com rollback integral. A leitura dos agregados de avaliações usa snapshot consistente.
+As mutações de usuários, categorias, livros, propostas e avaliações adquirem primeiro um bloqueio pessimista transacional consultivo do PostgreSQL (`pg_advisory_xact_lock`), compartilhado entre instâncias, e depois bloqueiam os livros por UUID em ordem determinística (`FOR UPDATE`). O bloqueio global simplifica a garantia de ausência de reservas/transferências parciais e evita ciclos entre propostas que compartilham livros; em contrapartida, serializa essas mutações. Para este escopo acadêmico, prioriza consistência sobre vazão. Leituras continuam concorrentes. O timeout de espera é 10 segundos; conflitos de persistência são traduzidos para 409, com rollback integral. A leitura dos agregados de avaliações usa snapshot consistente.
 
 ## Banco e migrações
 
 Flyway aplica as migrações em `src/main/resources/db/migration/`; Hibernate usa apenas `validate`. Há seis tabelas: `usuarios`, `categorias`, `livros`, `propostas`, `proposta_livros`, `avaliacoes`. Há restrições para enums, notas, participantes distintos, email normalizado e único, categoria sem distinção de caixa, pares proposta/livro e proposta/avaliador. Chaves estrangeiras preservam o histórico.
 
 A V1 original é mantida para preservar o checksum de bancos já inicializados. A V2 renomeia as tabelas para `livros`/`proposta_livros` e a referência para `livro_id`, adiciona autor e ISBN e ajusta as categorias iniciais para Didáticos, Literatura e Tecnologia. UUIDs, proprietários, propostas e avaliações são preservados. Livros anteriores recebem o marcador `Autor não informado`; o dono pode preencher o autor pela atualização do livro, respeitando as regras de reserva. O contrato HTTP atual usa `/livros`, `livros` e `livroId`. Clientes da versão anterior precisam atualizar os caminhos/campos e fazer login novamente para obter tokens com o emissor `troca-livros`.
+
+A V3 acrescenta `excluida BOOLEAN NOT NULL DEFAULT false` a propostas e avaliações, preservando dados e unicidade. V1/V2 permanecem intactas. Testes verificam a atualização V2→V3 com histórico e a equivalência de colunas, tipos, nulabilidade, valores padrão e categorias do SQL manual.
 
 `troca_livros.sql` contém o mesmo esquema e categorias, em transação, para criação manual. **Escolha um método**:
 
@@ -173,7 +263,7 @@ A V1 original é mantida para preservar o checksum de bancos já inicializados. 
 ./mvnw verify
 ```
 
-Os testes exigem Docker funcional e usam PostgreSQL 17 real via Testcontainers, sem substituição por H2 e sem omitir testes quando Docker estiver indisponível. Não precisam de `.env` nem de banco prévio: JWT e credenciais são exclusivos dos testes. Cobrem migração/validação JPA, fluxo HTTP completo, regras dos services, concorrência de aceitações, rollback, permissões, validação, unicidade, restrições SQL, filtros, paginação/ordenação, histórico e agregados.
+Os testes exigem Docker funcional e usam PostgreSQL 17 real via Testcontainers, sem substituição por H2 e sem omitir testes quando Docker estiver indisponível. Não precisam de `.env` nem de banco prévio: JWT e credenciais são exclusivos dos testes. A suíte preserva os 17 testes originais e amplia a cobertura para todos os CRUDs novos, privacidade de perfis, revogação de acesso de contas excluídas, composição atômica, exclusões lógicas, 500 público genérico, Swagger e migração V2→V3. Cobre também migração/validação JPA, fluxo HTTP completo, regras dos services, concorrência de aceitações, rollback, permissões, validação, unicidade, restrições SQL, filtros, paginação/ordenação, histórico e agregados.
 
 No Docker Desktop para Linux, se o socket não for detectado automaticamente:
 
