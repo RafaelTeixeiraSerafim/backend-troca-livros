@@ -18,6 +18,7 @@ CREATE TABLE livros (
 CREATE TABLE propostas (
  id UUID PRIMARY KEY, proponente_id UUID NOT NULL REFERENCES usuarios(id),
  destinatario_id UUID NOT NULL REFERENCES usuarios(id), mensagem VARCHAR(300),
+ excluida BOOLEAN NOT NULL DEFAULT false,
  status VARCHAR(20) NOT NULL CHECK (status IN ('PENDENTE','ACEITA','RECUSADA','CANCELADA','CONCLUIDA')),
  criado_em TIMESTAMPTZ NOT NULL, CHECK (proponente_id <> destinatario_id)
 );
@@ -30,6 +31,7 @@ CREATE TABLE proposta_livros (
 CREATE TABLE avaliacoes (
  id UUID PRIMARY KEY, proposta_id UUID NOT NULL REFERENCES propostas(id),
  avaliador_id UUID NOT NULL REFERENCES usuarios(id), avaliado_id UUID NOT NULL REFERENCES usuarios(id),
+ excluida BOOLEAN NOT NULL DEFAULT false,
  nota INTEGER NOT NULL CHECK (nota BETWEEN 1 AND 5), comentario VARCHAR(300),
  criado_em TIMESTAMPTZ NOT NULL, UNIQUE(proposta_id,avaliador_id), CHECK(avaliador_id <> avaliado_id)
 );

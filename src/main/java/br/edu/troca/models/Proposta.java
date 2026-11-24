@@ -7,6 +7,9 @@ import java.util.UUID;
 @Entity
 @Table(name = "propostas")
 public class Proposta {
+  @Column(nullable = false)
+  public boolean excluida = false;
+
   @Id public UUID id = UUID.randomUUID();
 
   @Column(name = "criado_em", nullable = false, updatable = false)

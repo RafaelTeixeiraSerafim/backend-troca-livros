@@ -16,6 +16,30 @@ public final class Dtos {
       @NotBlank @Senha String senha,
       @Size(max = 100) String curso) {}
 
+  public record UsuarioAtualizacao(
+      @NotBlank @Size(max = 100) String nome, @Size(max = 100) String curso) {}
+
+  public record PerfilUsuario(
+      UUID id,
+      String nome,
+      String curso,
+      @com.fasterxml.jackson.annotation.JsonInclude(
+              com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+          String email) {
+    public static PerfilUsuario of(Usuario u, UUID autenticado) {
+      return new PerfilUsuario(u.id, u.nome, u.curso, u.id.equals(autenticado) ? u.email : null);
+    }
+  }
+
+  public record CategoriaEntrada(@NotBlank @Size(max = 60) String nome) {}
+
+  public record PropostaAtualizacao(
+      @Size(max = 300) String mensagem,
+      @NotEmpty @Size(max = 100) List<@NotNull @Valid LivroPropostaEntrada> livros) {}
+
+  public record AvaliacaoAtualizacao(
+      @NotNull @Min(1) @Max(5) Integer nota, @Size(max = 300) String comentario) {}
+
   public record Login(
       @NotBlank @Email @Size(max = 150) String email, @NotBlank @Senha String senha) {}
 
