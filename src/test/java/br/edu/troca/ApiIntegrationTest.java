@@ -508,6 +508,9 @@ class ApiIntegrationTest {
     UUID second = proposal(s.a(), s.b(), s.x(), s.y());
     call(patch("/propostas/" + second + "/cancelar"), s.a(), null, 200);
     call(patch("/propostas/" + second + "/cancelar"), s.a(), null, 409);
+    call(delete("/propostas/" + second), s.a(), null, 409);
+    assertThat(call(get("/propostas/" + second), s.a(), null, 200).get("status").asText())
+        .isEqualTo("CANCELADA");
     UUID fresh = livro(s.a(), "Sem histórico");
     call(delete("/livros/" + fresh), s.a(), null, 204);
     assertThat(books.existsById(fresh)).isFalse();
@@ -1076,5 +1079,15 @@ class ApiIntegrationTest {
             "AvaliacaoAtualizacao",
             "PerfilUsuario")) assertThat(api.path("components").path("schemas").has(dto)).isTrue();
     assertThat(api.path("components").path("schemas").has("Usuario")).isFalse();
+    assertThat(
+            api.path("paths")
+                .path("/propostas/{id}/cancelar")
+                .path("patch")
+                .path("description")
+                .asText())
+        .isEqualTo(
+            "Somente proponente, em PENDENTE. Cancela mantendo a proposta visível e preservando o"
+                + " histórico. Enquanto PENDENTE, o proponente também pode optar por DELETE para"
+                + " excluí-la logicamente e ocultá-la. Após cancelar, DELETE não é permitido.");
   }
 }

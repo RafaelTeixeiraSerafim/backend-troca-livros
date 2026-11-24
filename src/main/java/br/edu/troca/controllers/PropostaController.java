@@ -187,8 +187,9 @@ public class PropostaController {
   @Operation(
       summary = "Cancelar proposta",
       description =
-          "Somente proponente, em PENDENTE. Preserva consulta e histórico; para ocultar use"
-              + " DELETE.")
+          "Somente proponente, em PENDENTE. Cancela mantendo a proposta visível e preservando o"
+              + " histórico. Enquanto PENDENTE, o proponente também pode optar por DELETE para"
+              + " excluí-la logicamente e ocultá-la. Após cancelar, DELETE não é permitido.")
   @ApiResponse(responseCode = "200", description = "Sucesso")
   @PatchMapping("/propostas/{id}/cancelar")
   public PropostaSaida cancelar(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
