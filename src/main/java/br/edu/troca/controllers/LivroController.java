@@ -63,14 +63,27 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 public class LivroController {
   private final LivroService books;
+  private final IsbnService isbnService;
 
-  public LivroController(LivroService i) {
+  public LivroController(LivroService i, IsbnService isbn) {
     books = i;
+    isbnService = isbn;
+  }
+
+  @Operation(
+      summary = "Consultar metadados por ISBN",
+      description =
+          "Consulta API pública (Open Library) com timeout curto e fallback em cache. Nunca retorna 500 por falha externa.")
+  @ApiResponse(responseCode = "200", description = "Sucesso")
+  @GetMapping("/livros/isbn/{isbn}")
+  public IsbnConsultaSaida consultarPorIsbn(@PathVariable String isbn) {
+    return isbnService.consultar(isbn);
   }
 
   @Operation(
       summary = "Cadastrar livro",
-      description = "Dono vem do JWT. Categoria deve existir. Retorna 201 e Location.")
+      description =
+          "Dono vem do JWT. Categoria deve existir. Se isbn for informado sem titulo/autor, preenche via API externa. Retorna 201 e Location.")
   @ApiResponse(responseCode = "201", description = "Sucesso")
   @PostMapping("/livros")
   public ResponseEntity<LivroSaida> criar(

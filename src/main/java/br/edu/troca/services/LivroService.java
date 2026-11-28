@@ -18,18 +18,21 @@ public class LivroService {
   private final PropostaLivroRepository links;
   private final UsuarioService users;
   private final MutationLock lock;
+  private final IsbnService isbnService;
 
   public LivroService(
       LivroRepository i,
       CategoriaRepository c,
       PropostaLivroRepository p,
       UsuarioService u,
-      MutationLock l) {
+      MutationLock l,
+      IsbnService isbn) {
     books = i;
     categories = c;
     links = p;
     users = u;
     lock = l;
+    isbnService = isbn;
   }
 
   public Livro get(UUID id) {
@@ -50,8 +53,38 @@ public class LivroService {
     if (in.disponivel() != null) i.disponivel = in.disponivel();
   }
 
+  private LivroEntrada enriquecer(LivroEntrada in) {
+    String titulo = limpar(in.titulo());
+    String autor = limpar(in.autor());
+    String isbn = limpar(in.isbn());
+
+    if (isbn != null && (titulo == null || autor == null)) {
+      var consulta = isbnService.consultar(isbn);
+      if (titulo == null) titulo = consulta.titulo();
+      if (autor == null) autor = consulta.autor();
+      isbn = consulta.isbn();
+    }
+
+    if (titulo == null || autor == null) {
+      throw new ApiException(
+          400,
+          "DADOS_LIVRO_INCOMPLETOS",
+          "Informe título e autor ou um ISBN válido encontrado no catálogo");
+    }
+
+    return new LivroEntrada(
+        titulo, autor, isbn, in.descricao(), in.condicao(), in.categoriaId(), in.disponivel());
+  }
+
+  private static String limpar(String s) {
+    if (s == null) return null;
+    String t = s.strip();
+    return t.isEmpty() ? null : t;
+  }
+
   @Transactional
   public LivroSaida criar(UUID user, LivroEntrada in) {
+    in = enriquecer(in);
     lock.acquire();
     var i = new Livro();
     i.dono = users.get(user);
@@ -61,6 +94,7 @@ public class LivroService {
 
   @Transactional
   public LivroSaida atualizar(UUID user, UUID id, LivroEntrada in) {
+    in = enriquecer(in);
     lock.acquire();
     var i = get(id);
     owner(i, user);
