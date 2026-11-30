@@ -42,13 +42,15 @@ public class IsbnService {
       throw new ApiException(400, "ISBN_INVALIDO", "ISBN deve conter 10 ou 13 dígitos");
     }
 
+    String titulo = null;
+    String autor = null;
     try {
       JsonNode book = client.get().uri("/isbn/{isbn}.json", isbn).retrieve().body(JsonNode.class);
       if (book != null) {
-        String titulo = limpar(book.path("title").asText(null), 120);
-        String autor = buscarAutor(book);
+        titulo = limpar(book.path("title"), 120);
+        autor = buscarAutor(book);
 
-        if (titulo != null || autor != null) {
+        if (titulo != null && autor != null) {
           var meta = new Metadados(titulo, autor);
           cache.put(isbn, meta);
           return new IsbnConsultaSaida(isbn, titulo, autor, "OPEN_LIBRARY", false);
@@ -60,20 +62,25 @@ public class IsbnService {
 
     var cached = cache.get(isbn);
     if (cached != null) {
-      return new IsbnConsultaSaida(isbn, cached.titulo(), cached.autor(), "CACHE", true);
+      return new IsbnConsultaSaida(
+          isbn,
+          titulo != null ? titulo : cached.titulo(),
+          autor != null ? autor : cached.autor(),
+          "CACHE",
+          true);
     }
-    return new IsbnConsultaSaida(isbn, null, null, "FALLBACK", true);
+    return new IsbnConsultaSaida(isbn, titulo, autor, "FALLBACK", true);
   }
 
   private String buscarAutor(JsonNode book) {
     JsonNode authors = book.path("authors");
     if (authors.isArray() && !authors.isEmpty()) {
-      String key = authors.get(0).path("key").asText(null);
+      String key = limpar(authors.get(0).path("key"), 200);
       if (key != null && key.startsWith("/authors/")) {
         try {
           JsonNode authorNode = client.get().uri(key + ".json").retrieve().body(JsonNode.class);
           if (authorNode != null) {
-            String nome = limpar(authorNode.path("name").asText(null), 150);
+            String nome = limpar(authorNode.path("name"), 150);
             if (nome != null) return nome;
           }
         } catch (Exception e) {
@@ -81,13 +88,12 @@ public class IsbnService {
         }
       }
     }
-    return limpar(book.path("by_statement").asText(null), 150);
+    return limpar(book.path("by_statement"), 150);
   }
 
-  private static String limpar(String valor, int max) {
-    if (valor == null) return null;
-    String s = valor.strip();
-    if (s.isEmpty()) return null;
-    return s.length() > max ? s.substring(0, max) : s;
+  private static String limpar(JsonNode valor, int max) {
+    if (!valor.isTextual()) return null;
+    String s = valor.textValue().strip();
+    return s.isEmpty() || s.length() > max ? null : s;
   }
 }

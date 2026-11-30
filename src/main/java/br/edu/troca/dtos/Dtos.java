@@ -53,7 +53,7 @@ public final class Dtos {
     }
   }
 
-public record LivroEntrada(
+  public record LivroEntrada(
       @Size(max = 120) String titulo,
       @Size(max = 150) String autor,
       @Size(max = 20) String isbn,

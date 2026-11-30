@@ -73,7 +73,10 @@ public class LivroController {
   @Operation(
       summary = "Consultar metadados por ISBN",
       description =
-          "Consulta API pública (Open Library) com timeout curto e fallback em cache. Nunca retorna 500 por falha externa.")
+          "Consulta Open Library com timeout configurável. Pares completos válidos retornam"
+              + " OPEN_LIBRARY e fallback=false. Em resposta parcial ou falha, completa campos"
+              + " ausentes com cache (CACHE, fallback=true); sem cache, preserva campos válidos"
+              + " disponíveis (FALLBACK, fallback=true). ISBN inválido retorna 400.")
   @ApiResponse(responseCode = "200", description = "Sucesso")
   @GetMapping("/livros/isbn/{isbn}")
   public IsbnConsultaSaida consultarPorIsbn(@PathVariable String isbn) {
@@ -83,7 +86,9 @@ public class LivroController {
   @Operation(
       summary = "Cadastrar livro",
       description =
-          "Dono vem do JWT. Categoria deve existir. Se isbn for informado sem titulo/autor, preenche via API externa. Retorna 201 e Location.")
+          "Dono vem do JWT. Categoria deve existir. ISBN pode completar título/autor ausentes via"
+              + " Open Library ou cache. Campos manuais têm prioridade. Se ainda faltar título ou"
+              + " autor, retorna 400 DADOS_LIVRO_INCOMPLETOS. Retorna 201 e Location.")
   @ApiResponse(responseCode = "201", description = "Sucesso")
   @PostMapping("/livros")
   public ResponseEntity<LivroSaida> criar(
@@ -101,7 +106,10 @@ public class LivroController {
 
   @Operation(
       summary = "Atualizar livro",
-      description = "Somente o dono; livro reservado retorna 409.")
+      description =
+          "Somente o dono; livro reservado retorna 409. ISBN completa título/autor ausentes,"
+              + " preservando campos manuais; dados ainda incompletos retornam 400"
+              + " DADOS_LIVRO_INCOMPLETOS.")
   @ApiResponse(responseCode = "200", description = "Sucesso")
   @PutMapping("/livros/{id}")
   public LivroSaida atualizar(

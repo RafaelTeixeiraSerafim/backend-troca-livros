@@ -62,7 +62,7 @@ docker compose up -d --wait
 
 Swagger: http://localhost:8080/swagger-ui.html. OpenAPI: http://localhost:8080/v3/api-docs. Use `Authorize` com o token recebido no login. A assinatura HS256 exige `JWT_SECRET` com pelo menos 32 bytes UTF-8; não existe segredo padrão. Validade: 3.600 segundos, com a tolerância de relógio padrão do Spring Security. Horários são `Instant` em UTC e `TIMESTAMPTZ` no PostgreSQL. O servidor inicia na porta 8080.
 
-Variáveis: `DB_URL` (padrão `jdbc:postgresql://localhost:5432/troca`), `DB_USER` (padrão `troca`), `DB_PASSWORD` e `JWT_SECRET` (obrigatórias). Para a integração com a Open Library, são opcionais `ISBN_API_URL` (padrão `https://openlibrary.org`) e `ISBN_API_TIMEOUT_MS` (padrão `2500`). O Compose usa o usuário/senha exportados ou lê `.env`. Para dados demonstrativos, exporte `SPRING_PROFILES_ACTIVE=dev` e `DEMO_PASSWORD` (8–72 bytes UTF-8) antes de iniciar. Esse perfil cria Ana e Bruno (`ana@universidade.edu`, `bruno@universidade.edu`) e dois livros; sem o perfil há apenas três categorias iniciais. A API inclui CRUD de usuários, categorias, livros, propostas e avaliações. Recuperação de senha, refresh token, papéis administrativos, carta-desafio e extras ficam fora deste escopo.
+Variáveis: `DB_URL` (padrão `jdbc:postgresql://localhost:5432/troca`), `DB_USER` (padrão `troca`), `DB_PASSWORD` e `JWT_SECRET` (obrigatórias). Para a integração com a Open Library, são opcionais `ISBN_API_URL` (padrão `https://openlibrary.org`) e `ISBN_API_TIMEOUT_MS` (padrão `2500`). O Compose usa o usuário/senha exportados ou lê `.env`. Para dados demonstrativos, exporte `SPRING_PROFILES_ACTIVE=dev` e `DEMO_PASSWORD` (8–72 bytes UTF-8) antes de iniciar. Esse perfil cria Ana e Bruno (`ana@universidade.edu`, `bruno@universidade.edu`) e dois livros; sem o perfil há apenas três categorias iniciais. A API inclui CRUD de usuários, categorias, livros, propostas e avaliações. Recuperação de senha, refresh token, papéis administrativos e extras ficam fora deste escopo.
 
 ## Contrato HTTP
 
@@ -243,7 +243,7 @@ O script cria dados demonstrativos com identificadores únicos, cobre CRUD, perm
 
 Criar e aceitar exige disponibilidade e propriedade correta de todos os livros. Aceitar reserva todos os livros e cancela outras propostas pendentes que compartilhem qualquer um deles. Não se pode alterar livro reservado. Livros com qualquer histórico de proposta não podem ser excluídos. Alterações em propostas pendentes são permitidas; a aceitação revalida os dados. Concluir transfere a propriedade ao participante oposto e restaura a disponibilidade; os lados originais ficam preservados. Repetir transições ou avaliações retorna 409.
 
-As mutações de usuários, categorias, livros, propostas e avaliações adquirem primeiro um bloqueio pessimista transacional consultivo do PostgreSQL (`pg_advisory_xact_lock`), compartilhado entre instâncias, e depois bloqueiam os livros por UUID em ordem determinística (`FOR UPDATE`). O bloqueio global simplifica a garantia de ausência de reservas/transferências parciais e evita ciclos entre propostas que compartilham livros; em contrapartida, serializa essas mutações. Para este escopo acadêmico, prioriza consistência sobre vazão. Leituras continuam concorrentes. O timeout de espera é 10 segundos; conflitos de persistência são traduzidos para 409, com rollback integral. A leitura dos agregados de avaliações usa snapshot consistente.
+No cadastro e atualização de livros, o enriquecimento externo precede o bloqueio. As mutações de usuários, categorias, livros, propostas e avaliações adquirem um bloqueio pessimista transacional consultivo do PostgreSQL (`pg_advisory_xact_lock`), compartilhado entre instâncias, e depois bloqueiam os livros por UUID em ordem determinística (`FOR UPDATE`). O bloqueio global simplifica a garantia de ausência de reservas/transferências parciais e evita ciclos entre propostas que compartilham livros; em contrapartida, serializa essas mutações. Para este escopo acadêmico, prioriza consistência sobre vazão. Leituras continuam concorrentes. O timeout de espera é 10 segundos; conflitos de persistência são traduzidos para 409, com rollback integral. A leitura dos agregados de avaliações usa snapshot consistente.
 
 ## Banco e migrações
 
@@ -258,12 +258,79 @@ A V3 acrescenta `excluida BOOLEAN NOT NULL DEFAULT false` a propostas e avaliaç
 - Recomendado: banco vazio e Flyway habilitado (padrão).
 - Manual: execute `psql "$URL_POSTGRES" -v ON_ERROR_STOP=1 -f troca_livros.sql` em banco vazio e inicie a API com `SPRING_FLYWAY_ENABLED=false`. `URL_POSTGRES` usa URI PostgreSQL, não JDBC. Não execute a migração Flyway sobre esse banco sem um procedimento de baseline deliberado.
 
+## Carta-desafio: integração de ISBN com fallback
+
+História: como estudante, quero informar o ISBN para obter título e autor automaticamente, mantendo a opção de completar ou corrigir os dados manualmente quando o catálogo estiver indisponível ou incompleto.
+
+Critérios de aceite:
+
+- `GET /livros/isbn/{isbn}` autenticado normaliza o ISBN removendo separadores e aceita comprimento 10 ou 13; comprimento inválido retorna `400 ISBN_INVALIDO`.
+- `POST /livros` e `PUT /livros/{id}` consultam o catálogo quando há ISBN e falta título ou autor. Categoria e condição continuam obrigatórias. Valores manuais não vazios têm prioridade, inclusive sobre o cache; com ambos preenchidos não há chamada externa.
+- A consulta aceita apenas strings não vazias após `strip`, com até 120 caracteres para título e 150 para autor ou `by_statement`. Tipos JSON incompatíveis e textos maiores são tratados como ausentes, sem conversão ou truncamento. Busca o primeiro autor; se não obtiver nome válido, tenta `by_statement`.
+- Um par completo válido vindo do catálogo retorna `origem=OPEN_LIBRARY`, `fallback=false` e atualiza o cache. Somente esses pares entram no cache.
+- Em falha externa ou resposta parcial, campos válidos externos são preservados e os ausentes são completados pelo último par completo do cache: `origem=CACHE`, `fallback=true`. Respostas parciais não sobrescrevem o cache.
+- Sem cache suficiente, retorna os campos válidos disponíveis, com ausentes em `null`, `origem=FALLBACK` e `fallback=true`. A consulta retorna 200 mesmo em indisponibilidade; o cliente pode solicitar complementação manual.
+- Cadastro/atualização que ainda não obtenha título e autor retorna `400 DADOS_LIVRO_INCOMPLETOS`. Falhas externas não causam erro 500 nem persistência parcial.
+- As chamadas externas acontecem antes de adquirir o `MutationLock`. Os timeouts de conexão e leitura são configuráveis por `ISBN_API_TIMEOUT_MS` (padrão 2500 ms) para cada chamada HTTP; livro e autor podem exigir duas chamadas sequenciais.
+
+Limitações: cache em memória por instância, sem expiração ou limite de entradas, perdido ao reiniciar e não compartilhado entre réplicas. Cada consulta tenta primeiro o catálogo. Não se valida dígito verificador nem se agregam múltiplos autores. O catálogo pode estar incompleto ou incorreto; a prioridade manual permite correções. Não são importadas capas, categorias ou descrições. ISBN não identifica um exemplar único.
+
+### Exemplos reproduzíveis sem depender da Open Library
+
+O provedor local usa somente Python 3. Em um terminal:
+
+```bash
+python3 scripts/isbn-demo.py
+```
+
+Em outro, com as variáveis de banco e JWT configuradas conforme “Executar”, inicie a API apontando para ele:
+
+```bash
+ISBN_API_URL=http://127.0.0.1:8099 ISBN_API_TIMEOUT_MS=500 ./mvnw spring-boot:run
+```
+
+Use `TOKEN` obtido no login do exemplo anterior. A categoria abaixo já existe após as migrações. Sucesso: consulta retorna `OPEN_LIBRARY`, `fallback=false`; cadastro retorna 201 com título “Cálculo - Volume 1” e autor “James Stewart”, sem informar esses campos:
+
+```bash
+curl -sS http://localhost:8080/livros/isbn/978-85-221-3660-8 \
+  -H "Authorization: Bearer $TOKEN"
+curl -i http://localhost:8080/livros -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"isbn":"9788522136608","categoriaId":"10000000-0000-0000-0000-000000000001","condicao":"USADO"}'
+```
+
+Sobrescrita manual: retorna 201 preservando “Minha edição” e “Autor informado”. Para combinar manual e catálogo/cache, omita apenas um dos dois campos:
+
+```bash
+curl -i http://localhost:8080/livros -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"isbn":"9788522136608","titulo":"Minha edição","autor":"Autor informado","categoriaId":"10000000-0000-0000-0000-000000000001","condicao":"USADO"}'
+```
+
+Indisponibilidade configurada: interrompa somente o provedor local com Ctrl+C e reinicie-o no modo 503. Mantenha a API em execução para preservar o cache:
+
+```bash
+python3 scripts/isbn-demo.py --unavailable
+```
+
+Repita a consulta e o cadastro com `9788522136608`: a consulta retorna `CACHE`, `fallback=true`, e o cadastro continua retornando 201. Um ISBN diferente, ainda não consultado, demonstra o caso sem cache:
+
+```bash
+curl -sS http://localhost:8080/livros/isbn/9780131103627 \
+  -H "Authorization: Bearer $TOKEN"
+curl -i http://localhost:8080/livros -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"isbn":"9780131103627","categoriaId":"10000000-0000-0000-0000-000000000001","condicao":"USADO"}'
+```
+
+A consulta retorna `FALLBACK`, `fallback=true`, título/autor nulos; o cadastro retorna 400 controlado. Acrescentar título e autor manuais permite cadastrar mesmo com o provedor indisponível. Para usar novamente o catálogo real, reinicie a API sem `ISBN_API_URL`.
+
 ## Verificar
 
 ```bash
 ./mvnw verify
 ```
-Os testes exigem Docker funcional e usam PostgreSQL 17 real via Testcontainers, sem substituição por H2 e sem omitir testes quando Docker estiver indisponível. Não precisam de `.env` nem de banco prévio: JWT e credenciais são exclusivos dos testes. A suíte preserva os 17 testes originais e amplia a cobertura para todos os CRUDs novos, privacidade de perfis, revogação de acesso de contas excluídas, composição atômica, exclusões lógicas, 500 público genérico, Swagger e migração V2→V3. Cobre também migração/validação JPA, fluxo HTTP completo, regras dos services, concorrência de aceitações, rollback, permissões, validação, unicidade, restrições SQL, filtros, paginação/ordenação, histórico, agregados e os testes unitários isolados do `IsbnService` (com `HttpServer` local para consulta externa, cache, fallback e ISBN inválido).
+Os testes exigem Docker funcional e usam PostgreSQL 17 real via Testcontainers, sem substituição por H2 e sem omitir testes quando Docker estiver indisponível. Não precisam de `.env` nem de banco prévio: JWT e credenciais são exclusivos dos testes. A suíte preserva os 17 testes originais e amplia a cobertura para todos os CRUDs novos, privacidade de perfis, revogação de acesso de contas excluídas, composição atômica, exclusões lógicas, 500 público genérico, Swagger e migração V2→V3. Cobre também migração/validação JPA, fluxo HTTP completo, regras dos services, concorrência de aceitações, rollback, permissões, validação, unicidade, restrições SQL, filtros, paginação/ordenação, histórico, agregados e os testes unitários isolados do `IsbnService` (com `HttpServer` local para consulta externa, cache, respostas parciais, tipos JSON inválidos, limites, timeout e ISBN inválido). O fluxo HTTP cobre cadastro por ISBN, cache, prioridade manual e 400 controlado sem metadados suficientes, com provedor HTTP local e PostgreSQL real.
 
 No Docker Desktop para Linux, se o socket não for detectado automaticamente:
 

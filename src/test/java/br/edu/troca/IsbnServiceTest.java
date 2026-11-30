@@ -1,115 +1,125 @@
 package br.edu.troca;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.*;
 
+import br.edu.troca.dtos.Dtos.IsbnConsultaSaida;
 import br.edu.troca.exceptions.ApiException;
 import br.edu.troca.services.IsbnService;
-import com.sun.net.httpserver.HttpServer;
-import java.io.IOException;
-import java.net.InetSocketAddress;
-import java.nio.charset.StandardCharsets;
-import java.util.concurrent.atomic.AtomicInteger;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
+import java.time.Duration;
+import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class IsbnServiceTest {
-
-  private HttpServer server;
+  private IsbnStub stub;
   private IsbnService service;
-  private final AtomicInteger statusCode = new AtomicInteger(200);
+  private static final String ISBN = "9788522136608";
 
   @BeforeEach
-  void setUp() throws IOException {
-    statusCode.set(200);
-    server = HttpServer.create(new InetSocketAddress(0), 0);
-
-    server.createContext(
-        "/isbn/9788522136608.json",
-        exchange -> {
-          int code = statusCode.get();
-          String body =
-              code == 200
-                  ? """
-                    {
-                      "title": "Cálculo - Volume 1",
-                      "authors": [{"key": "/authors/OL123A"}]
-                    }
-                    """
-                  : "{\"error\":\"unavailable\"}";
-          byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
-          exchange.getResponseHeaders().add("Content-Type", "application/json");
-          exchange.sendResponseHeaders(code, bytes.length);
-          exchange.getResponseBody().write(bytes);
-          exchange.close();
-        });
-
-    server.createContext(
-        "/authors/OL123A.json",
-        exchange -> {
-          byte[] bytes = "{\"name\": \"James Stewart\"}".getBytes(StandardCharsets.UTF_8);
-          exchange.getResponseHeaders().add("Content-Type", "application/json");
-          exchange.sendResponseHeaders(200, bytes.length);
-          exchange.getResponseBody().write(bytes);
-          exchange.close();
-        });
-
-    server.start();
-    String baseUrl = "http://localhost:" + server.getAddress().getPort();
-    service = new IsbnService(baseUrl, 1000);
+  void setUp() {
+    stub = new IsbnStub();
+    service = new IsbnService(stub.url(), 200);
   }
 
   @AfterEach
-  void tearDown() {
-    if (server != null) {
-      server.stop(0);
-    }
-  }
+  void tearDown() { stub.close(); }
 
   @Test
   void deveConsultarOpenLibraryENormalizarIsbn() {
     var saida = service.consultar("978-85-221-3660-8");
-
-    assertThat(saida.isbn()).isEqualTo("9788522136608");
-    assertThat(saida.titulo()).isEqualTo("Cálculo - Volume 1");
-    assertThat(saida.autor()).isEqualTo("James Stewart");
-    assertThat(saida.origem()).isEqualTo("OPEN_LIBRARY");
-    assertThat(saida.fallback()).isFalse();
+    assertThat(saida).isEqualTo(new IsbnConsultaSaida(ISBN, "Cálculo - Volume 1", "James Stewart", "OPEN_LIBRARY", false));
   }
 
   @Test
   void deveUsarCacheQuandoApiExternaFalharAposConsultaAnterior() {
-    var primeira = service.consultar("978-85-221-3660-8");
-    assertThat(primeira.origem()).isEqualTo("OPEN_LIBRARY");
-
-    // Simula a API externa fora do ar (500)
-    statusCode.set(500);
-
-    var segunda = service.consultar("9788522136608");
-    assertThat(segunda.titulo()).isEqualTo("Cálculo - Volume 1");
-    assertThat(segunda.autor()).isEqualTo("James Stewart");
-    assertThat(segunda.origem()).isEqualTo("CACHE");
-    assertThat(segunda.fallback()).isTrue();
+    service.consultar(ISBN);
+    stub.bookStatus = 503;
+    assertCache(service.consultar(ISBN), "Cálculo - Volume 1", "James Stewart");
   }
 
   @Test
-  void deveRetornarFallbackSemErroQuandoApiIndisponivelECacheVazio() {
-    statusCode.set(500);
+  void falhaSomenteDoAutorCompletaComCacheSemSubstituirParCompleto() {
+    service.consultar(ISBN);
+    stub.book = "{\"title\":\"Título atualizado\",\"authors\":[{\"key\":\"/authors/OL123A\"}]}";
+    stub.authorStatus = 503;
+    assertCache(service.consultar(ISBN), "Título atualizado", "James Stewart");
+    stub.bookStatus = 503;
+    assertCache(service.consultar(ISBN), "Cálculo - Volume 1", "James Stewart");
+  }
 
-    var saida = service.consultar("9788522136608");
+  @Test
+  void respostaSomenteComAutorCompletaTituloDoCache() {
+    service.consultar(ISBN);
+    stub.book = "{\"by_statement\":\" Outro autor \"}";
+    assertCache(service.consultar(ISBN), "Cálculo - Volume 1", "Outro autor");
+  }
 
-    assertThat(saida.isbn()).isEqualTo("9788522136608");
-    assertThat(saida.titulo()).isNull();
-    assertThat(saida.autor()).isNull();
-    assertThat(saida.origem()).isEqualTo("FALLBACK");
-    assertThat(saida.fallback()).isTrue();
+  @Test
+  void parcialSemCachePreservaCampoValidoMasNaoEntraNoCache() {
+    stub.authorStatus = 503;
+    assertThat(service.consultar(ISBN)).isEqualTo(new IsbnConsultaSaida(ISBN, "Cálculo - Volume 1", null, "FALLBACK", true));
+    stub.bookStatus = 503;
+    assertThat(service.consultar(ISBN)).isEqualTo(new IsbnConsultaSaida(ISBN, null, null, "FALLBACK", true));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"123", "true", "{}", "[]", "null", "\"   \""})
+  void tiposInvalidosOuVaziosNaoViramMetadados(String value) {
+    stub.book = "{\"title\":" + value + ",\"authors\":[{\"key\":\"/authors/OL123A\"}],\"by_statement\":" + value + "}";
+    stub.author = "{\"name\":" + value + "}";
+    assertThat(service.consultar(ISBN)).isEqualTo(new IsbnConsultaSaida(ISBN, null, null, "FALLBACK", true));
+    stub.bookStatus = 503;
+    assertThat(service.consultar(ISBN).origem()).isEqualTo("FALLBACK");
+  }
+
+  @Test
+  void limitesSaoAplicadosAposStripSemTruncamento() {
+    stub.book = "{\"title\":\" " + "t".repeat(120) + " \",\"by_statement\":\" " + "a".repeat(150) + " \"}";
+    assertThat(service.consultar(ISBN)).isEqualTo(new IsbnConsultaSaida(ISBN, "t".repeat(120), "a".repeat(150), "OPEN_LIBRARY", false));
+    // Fresh service ensures an invalid oversized pair cannot be cached.
+    service = new IsbnService(stub.url(), 200);
+    stub.book = "{\"title\":\"" + "t".repeat(121) + "\",\"by_statement\":\"" + "a".repeat(151) + "\",\"authors\":[{\"key\":\"/authors/OL123A\"}]}";
+    stub.author = "{\"name\":\"" + "a".repeat(151) + "\"}";
+    assertThat(service.consultar(ISBN)).isEqualTo(new IsbnConsultaSaida(ISBN, null, null, "FALLBACK", true));
+  }
+
+  @Test
+  void autorInvalidoPodeSerSubstituidoPorByStatementValido() {
+    stub.author = "{\"name\":false}";
+    stub.book = "{\"title\":\" Livro \",\"authors\":[{\"key\":\"/authors/OL123A\"}],\"by_statement\":\" Autor \"}";
+    assertThat(service.consultar(ISBN)).isEqualTo(new IsbnConsultaSaida(ISBN, "Livro", "Autor", "OPEN_LIBRARY", false));
+  }
+
+  @Test
+  void timeoutConfiguravelDoLivroRetornaFallbackOuCache() {
+    service = new IsbnService(stub.url(), 50);
+    stub.bookDelay = 400;
+    assertTimeoutPreemptively(Duration.ofSeconds(2), () -> {
+      assertThat(service.consultar(ISBN).origem()).isEqualTo("FALLBACK");
+    });
+    stub.bookDelay = 0;
+    service.consultar(ISBN);
+    stub.bookDelay = 400;
+    assertCache(service.consultar(ISBN), "Cálculo - Volume 1", "James Stewart");
+  }
+
+  @Test
+  void timeoutDoAutorPreservaTituloSemCache() {
+    stub.authorDelay = 500;
+    assertThat(service.consultar(ISBN)).isEqualTo(new IsbnConsultaSaida(ISBN, "Cálculo - Volume 1", null, "FALLBACK", true));
   }
 
   @Test
   void deveRejeitarIsbnInvalido() {
-    assertThatThrownBy(() -> service.consultar("12345"))
-        .isInstanceOf(ApiException.class)
-        .hasMessageContaining("10 ou 13");
+    assertThatThrownBy(() -> service.consultar("12345")).isInstanceOf(ApiException.class).hasMessageContaining("10 ou 13");
+    assertThat(stub.requests.get()).isZero();
+  }
+
+  private static void assertCache(IsbnConsultaSaida saida, String titulo, String autor) {
+    assertThat(saida).isEqualTo(new IsbnConsultaSaida(ISBN, titulo, autor, "CACHE", true));
+  }
+
+  private static void assertTimeoutPreemptively(Duration duration, org.junit.jupiter.api.function.Executable body) {
+    Assertions.assertTimeoutPreemptively(duration, body);
   }
 }

@@ -33,8 +33,15 @@ class ApiIntegrationTest {
   @Container
   static final PostgreSQLContainer<?> DB = new PostgreSQLContainer<>("postgres:17-alpine");
 
+  static final IsbnStub ISBN_API = new IsbnStub();
+
+  @AfterAll
+  static void closeIsbnApi() { ISBN_API.close(); }
+
   @DynamicPropertySource
   static void config(DynamicPropertyRegistry r) {
+    r.add("app.isbn-api.base-url", ISBN_API::url);
+    r.add("app.isbn-api.timeout-ms", () -> 500);
     r.add("spring.datasource.url", DB::getJdbcUrl);
     r.add("spring.datasource.username", DB::getUsername);
     r.add("spring.datasource.password", DB::getPassword);
@@ -58,6 +65,7 @@ class ApiIntegrationTest {
 
   @BeforeEach
   void clean() {
+    ISBN_API.reset();
     jdbc.execute("TRUNCATE avaliacoes, proposta_livros, propostas, livros, usuarios CASCADE");
     jdbc.update(
         "DELETE FROM categorias WHERE id NOT IN (?, ?, ?)",
@@ -141,6 +149,56 @@ class ApiIntegrationTest {
 
   void action(Setup s, String action, Account actor, int status) throws Exception {
     call(patch("/propostas/" + s.proposal() + "/" + action), actor, null, status);
+  }
+
+  @Test
+  void isbnHttpEnrichmentCacheManualPriorityAndControlledFailure() throws Exception {
+    var a = account("isbn");
+    String isbn = "9788522136608";
+    String lookup = "/livros/isbn/" + isbn;
+    call(get(lookup), null, null, 401);
+    var input = new HashMap<String, Object>();
+    input.put("isbn", "978-85-221-3660-8");
+    input.put("categoriaId", CATEGORY);
+    input.put("condicao", "USADO");
+    var created = call(post("/livros"), a, input, 201);
+    assertThat(created.path("titulo").asText()).isEqualTo("Cálculo - Volume 1");
+    assertThat(created.path("autor").asText()).isEqualTo("James Stewart");
+    assertThat(created.path("isbn").asText()).isEqualTo(isbn);
+    ISBN_API.authorStatus = 503;
+    var cached = call(get(lookup), a, null, 200);
+    assertThat(cached.path("origem").asText()).isEqualTo("CACHE");
+    assertThat(cached.path("fallback").asBoolean()).isTrue();
+    ISBN_API.bookStatus = 503;
+    var fromCache = call(post("/livros"), a, input, 201);
+    assertThat(fromCache.path("autor").asText()).isEqualTo("James Stewart");
+    input.put("titulo", "Título manual");
+    var mixed = call(post("/livros"), a, input, 201);
+    assertThat(mixed.path("titulo").asText()).isEqualTo("Título manual");
+    assertThat(mixed.path("autor").asText()).isEqualTo("James Stewart");
+    input.put("autor", "Autor manual");
+    int previousRequests = ISBN_API.requests.get();
+    var manual = call(put("/livros/" + created.path("id").asText()), a, input, 200);
+    assertThat(manual.path("titulo").asText()).isEqualTo("Título manual");
+    assertThat(manual.path("autor").asText()).isEqualTo("Autor manual");
+    assertThat(ISBN_API.requests.get()).isEqualTo(previousRequests);
+
+    // Another ISBN has no cache; partial data can still be completed manually.
+    input.put("isbn", "9780131103627");
+    input.remove("titulo");
+    input.remove("autor");
+    ISBN_API.bookStatus = 200;
+    ISBN_API.book = "{\"title\":\"Título parcial\"}";
+    var partial = call(get("/livros/isbn/9780131103627"), a, null, 200);
+    assertThat(partial.path("origem").asText()).isEqualTo("FALLBACK");
+    assertThat(partial.path("titulo").asText()).isEqualTo("Título parcial");
+    assertThat(partial.path("autor").isNull()).isTrue();
+    var failure = call(post("/livros"), a, input, 400);
+    assertThat(failure.toString()).contains("DADOS_LIVRO_INCOMPLETOS");
+    input.put("autor", "Autor informado");
+    assertThat(call(post("/livros"), a, input, 201).path("autor").asText())
+        .isEqualTo("Autor informado");
+    call(get("/livros/isbn/123"), a, null, 400);
   }
 
   @Test
