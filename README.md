@@ -12,7 +12,7 @@ Troca de livros no ambiente universitário, incentivando a circulação de exemp
 - Maria Joana Apolinario Ceron
 - Gabriel Bada
 
-Contribuições registradas no Git: Rafael estruturou a base Java/Spring, banco, autenticação, fluxo de troca, testes e documentação inicial. A complementação dos contratos CRUD, permissões, exclusões lógicas, testes e documentação foi registrada nesta entrega com a identidade local solicitada de Maria Joana (`MaJoApol`). O repositório não registra atribuições específicas de Gabriel; elas devem ser preenchidas pelos integrantes conforme o trabalho efetivamente realizado.
+Contribuições registradas no Git: Rafael estruturou a base Java/Spring, banco, autenticação, fluxo de troca, testes e documentação inicial. A complementação dos contratos CRUD, permissões, exclusões lógicas, testes e documentação foi registrada com a identidade local solicitada de Maria Joana (`MaJoApol`). Gabriel Bada implementou a integração de consulta de ISBN com a API da Open Library (`IsbnService`), incluindo normalização, cache em memória, fallback resiliente, enriquecimento automático de metadados no cadastro de livros e suíte de testes unitários isolados.
 
 ## Problemas
 
@@ -62,7 +62,7 @@ docker compose up -d --wait
 
 Swagger: http://localhost:8080/swagger-ui.html. OpenAPI: http://localhost:8080/v3/api-docs. Use `Authorize` com o token recebido no login. A assinatura HS256 exige `JWT_SECRET` com pelo menos 32 bytes UTF-8; não existe segredo padrão. Validade: 3.600 segundos, com a tolerância de relógio padrão do Spring Security. Horários são `Instant` em UTC e `TIMESTAMPTZ` no PostgreSQL. O servidor inicia na porta 8080.
 
-Variáveis: `DB_URL` (padrão `jdbc:postgresql://localhost:5432/troca`), `DB_USER` (padrão `troca`), `DB_PASSWORD` e `JWT_SECRET` (obrigatórias). O Compose usa o usuário/senha exportados ou lê `.env`. Para dados demonstrativos, exporte `SPRING_PROFILES_ACTIVE=dev` e `DEMO_PASSWORD` (8–72 bytes UTF-8) antes de iniciar. Esse perfil cria Ana e Bruno (`ana@universidade.edu`, `bruno@universidade.edu`) e dois livros; sem o perfil há apenas três categorias iniciais. A API inclui CRUD de usuários, categorias, livros, propostas e avaliações. Recuperação de senha, refresh token, papéis administrativos, carta-desafio e extras ficam fora deste escopo.
+Variáveis: `DB_URL` (padrão `jdbc:postgresql://localhost:5432/troca`), `DB_USER` (padrão `troca`), `DB_PASSWORD` e `JWT_SECRET` (obrigatórias). Para a integração com a Open Library, são opcionais `ISBN_API_URL` (padrão `https://openlibrary.org`) e `ISBN_API_TIMEOUT_MS` (padrão `2500`). O Compose usa o usuário/senha exportados ou lê `.env`. Para dados demonstrativos, exporte `SPRING_PROFILES_ACTIVE=dev` e `DEMO_PASSWORD` (8–72 bytes UTF-8) antes de iniciar. Esse perfil cria Ana e Bruno (`ana@universidade.edu`, `bruno@universidade.edu`) e dois livros; sem o perfil há apenas três categorias iniciais. A API inclui CRUD de usuários, categorias, livros, propostas e avaliações. Recuperação de senha, refresh token, papéis administrativos, carta-desafio e extras ficam fora deste escopo.
 
 ## Contrato HTTP
 
@@ -81,7 +81,8 @@ Todas as rotas exigem `Authorization: Bearer <token>`, exceto cadastro, login e 
 | GET | `/categorias/{id}` | Consultar categoria |
 | PUT | `/categorias/{id}` | Qualquer autenticado atualiza |
 | DELETE | `/categorias/{id}` | Sem livros vinculados; 204 ou 409 |
-| POST | `/livros` | Criar livro do usuário autenticado; 201 |
+| POST | `/livros` | Criar livro do usuário autenticado (preenche título/autor via ISBN quando encontrados); 201 |
+| GET | `/livros/isbn/{isbn}` | Consultar metadados por ISBN na Open Library (com cache em memória e fallback sem erro 500); 200 |
 | GET | `/livros` | Listagem de livros |
 | GET | `/livros/{id}` | Consultar livro |
 | PUT | `/livros/{id}` | Substituir dados editáveis; somente dono |
@@ -262,8 +263,7 @@ A V3 acrescenta `excluida BOOLEAN NOT NULL DEFAULT false` a propostas e avaliaç
 ```bash
 ./mvnw verify
 ```
-
-Os testes exigem Docker funcional e usam PostgreSQL 17 real via Testcontainers, sem substituição por H2 e sem omitir testes quando Docker estiver indisponível. Não precisam de `.env` nem de banco prévio: JWT e credenciais são exclusivos dos testes. A suíte preserva os 17 testes originais e amplia a cobertura para todos os CRUDs novos, privacidade de perfis, revogação de acesso de contas excluídas, composição atômica, exclusões lógicas, 500 público genérico, Swagger e migração V2→V3. Cobre também migração/validação JPA, fluxo HTTP completo, regras dos services, concorrência de aceitações, rollback, permissões, validação, unicidade, restrições SQL, filtros, paginação/ordenação, histórico e agregados.
+Os testes exigem Docker funcional e usam PostgreSQL 17 real via Testcontainers, sem substituição por H2 e sem omitir testes quando Docker estiver indisponível. Não precisam de `.env` nem de banco prévio: JWT e credenciais são exclusivos dos testes. A suíte preserva os 17 testes originais e amplia a cobertura para todos os CRUDs novos, privacidade de perfis, revogação de acesso de contas excluídas, composição atômica, exclusões lógicas, 500 público genérico, Swagger e migração V2→V3. Cobre também migração/validação JPA, fluxo HTTP completo, regras dos services, concorrência de aceitações, rollback, permissões, validação, unicidade, restrições SQL, filtros, paginação/ordenação, histórico, agregados e os testes unitários isolados do `IsbnService` (com `HttpServer` local para consulta externa, cache, fallback e ISBN inválido).
 
 No Docker Desktop para Linux, se o socket não for detectado automaticamente:
 

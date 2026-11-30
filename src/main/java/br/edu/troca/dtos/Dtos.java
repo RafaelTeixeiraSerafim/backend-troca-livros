@@ -1,5 +1,7 @@
 package br.edu.troca.dtos;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
 import br.edu.troca.models.*;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
@@ -51,14 +53,25 @@ public final class Dtos {
     }
   }
 
-  public record LivroEntrada(
-      @NotBlank @Size(max = 120) String titulo,
-      @NotBlank @Size(max = 150) String autor,
+public record LivroEntrada(
+      @Size(max = 120) String titulo,
+      @Size(max = 150) String autor,
       @Size(max = 20) String isbn,
       @Size(max = 1000) String descricao,
       @NotNull Condicao condicao,
       @NotNull UUID categoriaId,
-      Boolean disponivel) {}
+      Boolean disponivel) {
+
+    @AssertTrue(message = "obrigatório quando ISBN não é informado")
+    public boolean isTitulo() {
+      return (titulo != null && !titulo.isBlank()) || (isbn != null && !isbn.isBlank());
+    }
+
+    @AssertTrue(message = "obrigatório quando ISBN não é informado")
+    public boolean isAutor() {
+      return (autor != null && !autor.isBlank()) || (isbn != null && !isbn.isBlank());
+    }
+  }
 
   public record LivroSaida(
       UUID id,
@@ -141,4 +154,7 @@ public final class Dtos {
     ENVIADAS,
     RECEBIDAS
   }
+
+  public record IsbnConsultaSaida(
+      String isbn, String titulo, String autor, String origem, boolean fallback) {}
 }
