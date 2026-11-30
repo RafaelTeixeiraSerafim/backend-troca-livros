@@ -12,7 +12,7 @@ Troca de livros no ambiente universitário, incentivando a circulação de exemp
 - Maria Joana Apolinario Ceron
 - Gabriel Bada
 
-Contribuições registradas no Git: Rafael estruturou a base Java/Spring, banco, autenticação, fluxo de troca, testes e documentação inicial. A complementação dos contratos CRUD, permissões, exclusões lógicas, testes e documentação foi registrada com a identidade local solicitada de Maria Joana (`MaJoApol`). Gabriel Bada implementou a integração de consulta de ISBN com a API da Open Library (`IsbnService`), incluindo normalização, cache em memória, fallback resiliente, enriquecimento automático de metadados no cadastro de livros e suíte de testes unitários isolados.
+Contribuições registradas no Git: Rafael estruturou a base Java/Spring, banco, autenticação, fluxo de troca, testes e documentação inicial. As complementações dos contratos CRUD, permissões, exclusões lógicas, testes e documentação foram feitas pela Maria Joana. Gabriel Bada implementou a integração de consulta de ISBN com a API da Open Library (`IsbnService`), incluindo normalização, cache em memória, fallback resiliente, enriquecimento automático de metadados no cadastro de livros e suíte de testes unitários isolados.
 
 ## Problemas
 
