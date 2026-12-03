@@ -108,7 +108,6 @@ public final class Dtos {
   public record LivroPropostaEntrada(@NotNull UUID livroId, @NotNull Lado lado) {}
 
   public record PropostaEntrada(
-      @NotNull UUID destinatarioId,
       @Size(max = 300) String mensagem,
       @NotEmpty @Size(max = 100) List<@NotNull @Valid LivroPropostaEntrada> livros) {}
 

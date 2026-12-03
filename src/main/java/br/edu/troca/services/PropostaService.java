@@ -62,11 +62,8 @@ public class PropostaService {
   @Transactional
   public PropostaSaida criar(UUID user, PropostaEntrada in) {
     lock.acquire();
-    if (user.equals(in.destinatarioId()))
-      throw ApiException.conflict("Participantes devem ser distintos");
     var p = new Proposta();
     p.proponente = users.get(user);
-    p.destinatario = users.get(in.destinatarioId());
     p.mensagem = in.mensagem();
     var composition = validarComposicao(p, in.livros());
     proposals.save(p);
@@ -87,6 +84,16 @@ public class PropostaService {
     if (locked.size() != ids.size()) throw ApiException.missing();
     var map = new HashMap<UUID, Livro>();
     locked.forEach(i -> map.put(i.id, i));
+    if (p.destinatario == null) {
+      var recipients = new HashSet<Usuario>();
+      for (var entry : entries)
+        if (entry.lado() == Lado.SOLICITADO) recipients.add(map.get(entry.livroId()).dono);
+      if (recipients.size() != 1)
+        throw ApiException.conflict("Livros solicitados devem pertencer ao mesmo destinatário");
+      p.destinatario = recipients.iterator().next();
+      if (p.proponente.id.equals(p.destinatario.id))
+        throw ApiException.conflict("Participantes devem ser distintos");
+    }
     var composition = new ArrayList<PropostaLivro>();
     for (var entry : entries) {
       var livro = map.get(entry.livroId());
@@ -173,8 +180,7 @@ public class PropostaService {
   }
 
   public Pagina<PropostaSaida> listar(
-      UUID user, UUID routeUser, Status status, Participacao participacao, Pageable page) {
-    if (!user.equals(routeUser)) throw ApiException.forbidden();
+      UUID user, Status status, Participacao participacao, Pageable page) {
     return Pagina.of(
         proposals
             .findAll(

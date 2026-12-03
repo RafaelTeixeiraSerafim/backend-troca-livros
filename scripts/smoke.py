@@ -114,7 +114,7 @@ def composition(offered=x, requested=y):
 
 def proposal():
     return call("POST", "/propostas",
-                {"destinatarioId": bruno, "livros": composition()}, ta, 201)["id"]
+                {"livros": composition()}, ta, 201)["id"]
 
 
 removed = proposal()
@@ -132,7 +132,7 @@ proposals = call("GET", "/propostas?status=PENDENTE&participacao=ENVIADAS&sort=c
 assert p in [entry["id"] for entry in proposals["content"]]
 assert removed not in [entry["id"] for entry in proposals["content"]]
 samples["paginaPropostas"] = proposals
-call("GET", f"/usuarios/{ana}/propostas?participacao=ENVIADAS", token=ta)
+call("GET", "/propostas?participacao=ENVIADAS", token=ta)
 accepted = call("PATCH", f"/propostas/{p}/aceitar", token=tb)
 assert accepted["status"] == "ACEITA"
 assert call("GET", f"/livros/{x}", token=ta)["disponivel"] is False

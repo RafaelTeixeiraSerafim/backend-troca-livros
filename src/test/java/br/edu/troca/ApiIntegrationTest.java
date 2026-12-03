@@ -122,10 +122,8 @@ class ApiIntegrationTest {
         json.readTree(res.getResponse().getContentAsString()).get("id").asText());
   }
 
-  Map<String, Object> proposalInput(Account recipient, UUID offered, UUID requested) {
+  Map<String, Object> proposalInput(UUID offered, UUID requested) {
     return Map.of(
-        "destinatarioId",
-        recipient.id(),
         "livros",
         List.of(
             Map.of("livroId", offered, "lado", "OFERECIDO"),
@@ -134,7 +132,7 @@ class ApiIntegrationTest {
 
   UUID proposal(Account sender, Account recipient, UUID offered, UUID requested) throws Exception {
     return UUID.fromString(
-        call(post("/propostas"), sender, proposalInput(recipient, offered, requested), 201)
+        call(post("/propostas"), sender, proposalInput(offered, requested), 201)
             .get("id")
             .asText());
   }
@@ -439,7 +437,8 @@ class ApiIntegrationTest {
     call(put("/livros/" + s.x()), stranger, livroInput("Novo"), 403);
     call(delete("/livros/" + s.x()), stranger, null, 403);
     call(get("/propostas/" + s.proposal()), stranger, null, 403);
-    call(get("/usuarios/" + s.a().id() + "/propostas"), stranger, null, 403);
+    call(get("/usuarios/" + s.a().id() + "/propostas"), stranger, null, 404);
+    assertThat(call(get("/propostas"), stranger, null, 200).get("totalElements").asInt()).isZero();
     action(s, "aceitar", s.a(), 403);
     action(s, "recusar", s.a(), 403);
     action(s, "cancelar", s.b(), 403);
@@ -533,19 +532,16 @@ class ApiIntegrationTest {
   @Test
   void proposalRulesAndRevalidation() throws Exception {
     var s = setup();
-    call(post("/propostas"), s.a(), proposalInput(s.a(), s.x(), s.x()), 409);
-    call(post("/propostas"), s.a(), proposalInput(s.b(), s.x(), s.x()), 409);
-    call(post("/propostas"), s.a(), proposalInput(s.b(), s.y(), s.x()), 409);
+    call(post("/propostas"), s.a(), proposalInput(s.x(), s.x()), 409);
+    call(post("/propostas"), s.a(), proposalInput(s.y(), s.x()), 409);
     call(
         post("/propostas"),
         s.a(),
         Map.of(
-            "destinatarioId",
-            s.b().id(),
             "livros",
             List.of(Map.of("livroId", s.x(), "lado", "OFERECIDO"))),
         409);
-    call(post("/propostas"), s.a(), proposalInput(s.b(), UUID.randomUUID(), s.y()), 404);
+    call(post("/propostas"), s.a(), proposalInput(UUID.randomUUID(), s.y()), 404);
     var changed = new HashMap<>(livroInput("Cálculo"));
     changed.put("disponivel", false);
     call(put("/livros/" + s.x()), s.a(), changed, 200);
@@ -553,7 +549,7 @@ class ApiIntegrationTest {
     assertThat(proposalRepository.findById(s.proposal()).orElseThrow().status)
         .isEqualTo(Status.PENDENTE);
     assertThat(books.findById(s.y()).orElseThrow().disponivel).isTrue();
-    call(post("/propostas"), s.a(), proposalInput(s.b(), s.x(), s.y()), 409);
+    call(post("/propostas"), s.a(), proposalInput(s.x(), s.y()), 409);
   }
 
   @Test
@@ -651,14 +647,14 @@ class ApiIntegrationTest {
         .isEqualTo(1);
     var sent =
         call(
-            get("/usuarios/" + s.a().id() + "/propostas?participacao=ENVIADAS&status=PENDENTE"),
+            get("/propostas?participacao=ENVIADAS&status=PENDENTE"),
             s.a(),
             null,
             200);
     assertThat(sent.get("totalElements").asInt()).isEqualTo(1);
     assertThat(
             call(
-                    get("/usuarios/" + s.a().id() + "/propostas?participacao=RECEBIDAS"),
+                    get("/propostas?participacao=RECEBIDAS"),
                     s.a(),
                     null,
                     200)
@@ -784,6 +780,35 @@ class ApiIntegrationTest {
     assertThat(own.get("id").asText()).isEqualTo(a.id().toString());
     assertThat(own.get("email").asText()).isEqualTo("ana@uni.edu");
     assertThat(own.has("senha")).isFalse();
+  }
+
+  @Test
+  void proposalInfersRecipientAndRejectsMixedOwnersWithoutPersisting() throws Exception {
+    var a = account("ana");
+    var b = account("bruno");
+    var c = account("carla");
+    var offered = livro(a, "Oferecido");
+    var requested = livro(b, "Solicitado");
+    var extra = livro(b, "Segundo solicitado");
+    var foreign = livro(c, "Outro dono");
+    var ownRequested = livro(a, "Próprio solicitado");
+    var input = Map.of("livros", List.of(
+        Map.of("livroId", offered, "lado", "OFERECIDO"),
+        Map.of("livroId", requested, "lado", "SOLICITADO"),
+        Map.of("livroId", extra, "lado", "SOLICITADO")));
+    var created = call(post("/propostas"), a, input, 201);
+    assertThat(created.get("destinatarioId").asText()).isEqualTo(b.id().toString());
+    long count = proposalRepository.count();
+    call(post("/propostas"), a, proposalInput(offered, ownRequested), 409);
+    call(post("/propostas"), a, Map.of("livros", List.of(
+        Map.of("livroId", offered, "lado", "OFERECIDO"),
+        Map.of("livroId", requested, "lado", "SOLICITADO"),
+        Map.of("livroId", foreign, "lado", "SOLICITADO"))), 409);
+    var legacy = new HashMap<String, Object>(input);
+    legacy.put("destinatarioId", c.id());
+    call(post("/propostas"), a, legacy, 400);
+    assertThat(proposalRepository.count()).isEqualTo(count);
+    assertThat(books.findById(requested).orElseThrow().disponivel).isTrue();
   }
 
   @Test
@@ -924,11 +949,9 @@ class ApiIntegrationTest {
     call(put(path), s.a(), replacement(s.x(), s.y(), ""), 404);
     action(s, "aceitar", s.b(), 404);
     call(post(path + "/avaliacoes"), s.a(), Map.of("nota", 5), 404);
-    for (String route : List.of("/propostas", "/usuarios/" + s.a().id() + "/propostas")) {
-      var remaining = call(get(route), s.a(), null, 200);
-      assertThat(remaining.get("totalElements").asInt()).isEqualTo(1);
-      assertThat(remaining.at("/content/0/id").asText()).isEqualTo(other.toString());
-    }
+    var remaining = call(get("/propostas"), s.a(), null, 200);
+    assertThat(remaining.get("totalElements").asInt()).isEqualTo(1);
+    assertThat(remaining.at("/content/0/id").asText()).isEqualTo(other.toString());
     assertThat(books.findById(s.x()).orElseThrow().disponivel).isTrue();
     call(delete("/livros/" + s.x()), s.a(), null, 409);
     call(delete("/propostas/" + UUID.randomUUID()), s.a(), null, 404);
@@ -1109,6 +1132,10 @@ class ApiIntegrationTest {
   @Test
   void openApiIncludesEveryCrudAndSpecificUpdateSchemas() throws Exception {
     var api = call(get("/v3/api-docs"), null, null, 200);
+    assertThat(api.path("paths").has("/usuarios/{id}/propostas")).isFalse();
+    assertThat(api.path("paths").path("/usuarios/me").has("get")).isTrue();
+    assertThat(api.path("components").path("schemas").path("PropostaEntrada")
+        .path("properties").has("destinatarioId")).isFalse();
     for (String resource : List.of("usuarios", "categorias", "livros", "propostas", "avaliacoes")) {
       assertThat(api.path("paths").path("/" + resource).has("get"))
           .isEqualTo(!resource.equals("usuarios"));

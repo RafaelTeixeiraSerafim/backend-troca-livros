@@ -75,7 +75,8 @@ public class PropostaController {
   @Operation(
       summary = "Criar proposta",
       description =
-          "Participantes distintos e livros disponíveis dos respectivos donos; ao menos um por"
+          "Destinatário inferido dos livros solicitados, todos do mesmo dono, distinto do proponente. "
+              + "Livros disponíveis dos respectivos donos; ao menos um por"
               + " lado, sem duplicidade. PropostaLivro é composição sem CRUD próprio. Retorna 201 e"
               + " Location.")
   @ApiResponse(responseCode = "201", description = "Sucesso")
@@ -129,31 +130,8 @@ public class PropostaController {
               + " criadoEm,asc|desc com desempate por ID.")
   @ApiResponse(responseCode = "200", description = "Sucesso")
   @GetMapping("/propostas")
-  public Pagina<PropostaSaida> listarTodas(
-      @AuthenticationPrincipal Jwt jwt,
-      @RequestParam(required = false) Status status,
-      @RequestParam(required = false) Participacao participacao,
-      @RequestParam(defaultValue = "0") int page,
-      @RequestParam(defaultValue = "20") int size,
-      @RequestParam(required = false) String sort) {
-    return proposals.listar(
-        user(jwt),
-        user(jwt),
-        status,
-        participacao,
-        Pages.of(page, size, sort, "criadoEm,desc", "criadoEm"));
-  }
-
-  @Operation(
-      summary = "Listar propostas do próprio usuário",
-      description =
-          "ID deve coincidir com o autenticado. Mesmos filtros, paginação e exclusão lógica de GET"
-              + " /propostas.")
-  @ApiResponse(responseCode = "200", description = "Sucesso")
-  @GetMapping("/usuarios/{id}/propostas")
   public Pagina<PropostaSaida> listar(
       @AuthenticationPrincipal Jwt jwt,
-      @PathVariable UUID id,
       @RequestParam(required = false) Status status,
       @RequestParam(required = false) Participacao participacao,
       @RequestParam(defaultValue = "0") int page,
@@ -161,7 +139,6 @@ public class PropostaController {
       @RequestParam(required = false) String sort) {
     return proposals.listar(
         user(jwt),
-        id,
         status,
         participacao,
         Pages.of(page, size, sort, "criadoEm,desc", "criadoEm"));
