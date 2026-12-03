@@ -522,10 +522,10 @@ class ApiIntegrationTest {
   @Test
   void paginationRejectsOffsetsAboveJpaLimit() throws Exception {
     var a = account("ana");
-    var error = call(get("/usuarios?page=2147483647&size=100"), a, null, 400);
+    var error = call(get("/livros?page=2147483647&size=100"), a, null, 400);
     assertThat(error.get("code").asText()).isEqualTo("PAGINACAO_INVALIDA");
     assertThat(error.get("detail").asText()).contains("page * size", "2147483647", "JPA");
-    var page = call(get("/usuarios?page=2147483647&size=1"), a, null, 200);
+    var page = call(get("/livros?page=2147483647&size=1"), a, null, 200);
     assertThat(page.get("content").isEmpty()).isTrue();
     assertThat(page.get("page").asInt()).isEqualTo(Integer.MAX_VALUE);
   }
@@ -774,31 +774,16 @@ class ApiIntegrationTest {
   }
 
   @Test
-  void userFiltersAndStablePaginationDoNotExposeOtherEmails() throws Exception {
+  void userDirectoryIsForbiddenAndOwnProfileIsAvailable() throws Exception {
     var a = account("ana");
-    var b = account("anabela");
-    var c = account("carla");
-    for (var u : List.of(a, b, c))
-      call(put("/usuarios/" + u.id()), u, Map.of("nome", "Ana", "curso", "Computação"), 200);
-    call(put("/usuarios/" + c.id()), c, Map.of("nome", "Ana", "curso", "Direito"), 200);
-    String path = "/usuarios?nome=ANA&curso=PUTA&sort=nome,asc&size=1";
-    var first = call(get(path), c, null, 200);
-    var second = call(get(path + "&page=1"), c, null, 200);
-    assertThat(first.get("totalElements").asInt()).isEqualTo(2);
-    var ids = List.of(a.id(), b.id()).stream().map(UUID::toString).sorted().toList();
-    assertThat(first.at("/content/0/id").asText()).isEqualTo(ids.get(0));
-    assertThat(second.at("/content/0/id").asText()).isEqualTo(ids.get(1));
-    assertThat(first.at("/content/0").has("email")).isFalse();
-    assertThat(second.at("/content/0").has("senha")).isFalse();
-    call(put("/usuarios/" + c.id()), c, Map.of("nome", "100% Ana", "curso", "_"), 200);
-    assertThat(
-            call(get("/usuarios").param("nome", "%").param("curso", "_"), a, null, 200)
-                .get("totalElements")
-                .asInt())
-        .isEqualTo(1);
-    call(get("/usuarios?sort=criadoEm,desc"), a, null, 200);
-    for (String invalid : List.of("size=101", "size=0", "page=-1", "sort=email,asc"))
-      call(get("/usuarios?" + invalid), a, null, 400);
+    account("bruno");
+    for (String path : List.of("/usuarios", "/usuarios?nome=ana", "/usuarios?page=0&size=100"))
+      call(get(path), a, null, 403);
+    call(get("/usuarios/me"), null, null, 401);
+    var own = call(get("/usuarios/me"), a, null, 200);
+    assertThat(own.get("id").asText()).isEqualTo(a.id().toString());
+    assertThat(own.get("email").asText()).isEqualTo("ana@uni.edu");
+    assertThat(own.has("senha")).isFalse();
   }
 
   @Test
@@ -1125,7 +1110,8 @@ class ApiIntegrationTest {
   void openApiIncludesEveryCrudAndSpecificUpdateSchemas() throws Exception {
     var api = call(get("/v3/api-docs"), null, null, 200);
     for (String resource : List.of("usuarios", "categorias", "livros", "propostas", "avaliacoes")) {
-      assertThat(api.path("paths").path("/" + resource).has("get")).isTrue();
+      assertThat(api.path("paths").path("/" + resource).has("get"))
+          .isEqualTo(!resource.equals("usuarios"));
       for (String method : List.of("get", "put", "delete"))
         assertThat(api.path("paths").path("/" + resource + "/{id}").has(method)).isTrue();
     }

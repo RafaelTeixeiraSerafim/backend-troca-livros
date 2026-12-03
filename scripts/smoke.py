@@ -65,9 +65,9 @@ assert set(profile) == {"id", "nome", "curso"}
 call("GET", f"/usuarios/{ana}", token=ta)
 call("PUT", f"/usuarios/{ana}", {"nome": "Outra"}, tb, 403)
 call("PUT", f"/usuarios/{ana}", {"nome": " "}, ta, 400)
-users = call("GET", f"/usuarios?nome=ANA&curso={RUN}&size=1&sort=nome,asc", token=tb)
-assert users["totalElements"] == 1 and "email" not in users["content"][0]
-samples["paginaUsuarios"] = users
+call("GET", "/usuarios", token=tb, expected=403)
+own = call("GET", "/usuarios/me", token=ta)
+assert own["id"] == ana and "email" in own
 call("DELETE", f"/usuarios/{avulso}", token=tc, expected=204)
 call("GET", "/livros", token=tc, expected=401)
 call("GET", f"/usuarios/{avulso}", token=ta, expected=404)

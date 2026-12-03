@@ -81,26 +81,12 @@ public class UsuarioController {
     return ResponseEntity.created(URI.create("/usuarios/" + u.id())).body(u);
   }
 
-  @Operation(
-      summary = "Listar perfis",
-      description =
-          "Filtros nome e curso por parte do texto sem distinguir caixa. Email aparece somente no"
-              + " próprio perfil. page inicia em 0; size padrão 20, máximo 100. sort: nome ou"
-              + " criadoEm; desempate por ID.")
+  @Operation(summary = "Consultar o próprio perfil", description = "Inclui o email do titular.")
   @ApiResponse(responseCode = "200", description = "Sucesso")
-  @GetMapping("/usuarios")
-  public Pagina<PerfilUsuario> listar(
-      @AuthenticationPrincipal Jwt jwt,
-      @RequestParam(required = false) String nome,
-      @RequestParam(required = false) String curso,
-      @RequestParam(defaultValue = "0") int page,
-      @RequestParam(defaultValue = "20") int size,
-      @RequestParam(required = false) String sort) {
-    return users.listar(
-        UUID.fromString(jwt.getSubject()),
-        nome,
-        curso,
-        Pages.of(page, size, sort, "nome,asc", "nome", "criadoEm"));
+  @GetMapping("/usuarios/me")
+  public PerfilUsuario proprioPerfil(@AuthenticationPrincipal Jwt jwt) {
+    var id = UUID.fromString(jwt.getSubject());
+    return users.consultar(id, id);
   }
 
   @Operation(

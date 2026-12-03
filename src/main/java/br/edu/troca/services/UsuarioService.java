@@ -84,32 +84,6 @@ public class UsuarioService {
     return PerfilUsuario.of(get(id), autenticado);
   }
 
-  @Transactional(readOnly = true)
-  public Pagina<PerfilUsuario> listar(
-      UUID autenticado, String nome, String curso, org.springframework.data.domain.Pageable page) {
-    return Pagina.of(
-        users
-            .findAll(
-                (r, q, b) -> {
-                  var predicates = new ArrayList<jakarta.persistence.criteria.Predicate>();
-                  if (nome != null)
-                    predicates.add(
-                        b.like(
-                            b.lower(r.get("nome")),
-                            "%" + LivroService.escape(nome.toLowerCase(Locale.ROOT)) + "%",
-                            '\\'));
-                  if (curso != null)
-                    predicates.add(
-                        b.like(
-                            b.lower(r.get("curso")),
-                            "%" + LivroService.escape(curso.toLowerCase(Locale.ROOT)) + "%",
-                            '\\'));
-                  return b.and(predicates.toArray(jakarta.persistence.criteria.Predicate[]::new));
-                },
-                page)
-            .map(u -> PerfilUsuario.of(u, autenticado)));
-  }
-
   @Transactional
   public PerfilUsuario atualizar(UUID autenticado, UUID id, UsuarioAtualizacao in) {
     lock.acquire();
