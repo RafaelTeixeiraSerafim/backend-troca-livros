@@ -1,8 +1,7 @@
 package br.edu.troca.dtos;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-
 import br.edu.troca.models.*;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.time.Instant;
@@ -15,9 +14,11 @@ public final class Dtos {
   public record Cadastro(
       @NotBlank @Size(max = 100) String nome,
       @NotBlank @Email @Size(max = 150) String email,
+      @Schema(format = "password", description = "Senha de 8 a 72 bytes UTF-8; nunca retornada.", accessMode = Schema.AccessMode.WRITE_ONLY)
       @NotBlank @Senha String senha,
       @Size(max = 100) String curso) {}
 
+  @Schema(description = "Altera nome e curso do titular. Omitir curso o torna nulo; email e senha não são aceitos.")
   public record UsuarioAtualizacao(
       @NotBlank @Size(max = 100) String nome, @Size(max = 100) String curso) {}
 
@@ -35,15 +36,19 @@ public final class Dtos {
 
   public record CategoriaEntrada(@NotBlank @Size(max = 60) String nome) {}
 
+  @Schema(description = "Substitui mensagem e composição de proposta pendente; destinatário permanece fixo. Omitir mensagem a torna nula.")
   public record PropostaAtualizacao(
       @Size(max = 300) String mensagem,
       @NotEmpty @Size(max = 100) List<@NotNull @Valid LivroPropostaEntrada> livros) {}
 
+  @Schema(description = "Substitui nota e comentário do avaliador; omitir comentário o torna nulo.")
   public record AvaliacaoAtualizacao(
       @NotNull @Min(1) @Max(5) Integer nota, @Size(max = 300) String comentario) {}
 
   public record Login(
-      @NotBlank @Email @Size(max = 150) String email, @NotBlank @Senha String senha) {}
+      @NotBlank @Email @Size(max = 150) String email,
+      @Schema(format = "password", description = "Senha de 8 a 72 bytes UTF-8; nunca retornada.", accessMode = Schema.AccessMode.WRITE_ONLY)
+      @NotBlank @Senha String senha) {}
 
   public record Token(String accessToken, String tokenType, long expiresIn) {}
 
@@ -53,25 +58,19 @@ public final class Dtos {
     }
   }
 
+  @MetadadosLivro
   public record LivroEntrada(
+      @Schema(description = "Título manual; obrigatório se o ISBN não fornecer o dado.", example = "Cálculo I")
       @Size(max = 120) String titulo,
+      @Schema(description = "Autor manual; obrigatório se o ISBN não fornecer o dado.", example = "James Stewart")
       @Size(max = 150) String autor,
+      @Schema(description = "ISBN opcional. Completa título/autor ausentes pelo catálogo ou cache; valores manuais têm prioridade.", example = "978-85-221-3660-8")
       @Size(max = 20) String isbn,
       @Size(max = 1000) String descricao,
       @NotNull Condicao condicao,
       @NotNull UUID categoriaId,
-      Boolean disponivel) {
-
-    @AssertTrue(message = "obrigatório quando ISBN não é informado")
-    public boolean isTitulo() {
-      return (titulo != null && !titulo.isBlank()) || (isbn != null && !isbn.isBlank());
-    }
-
-    @AssertTrue(message = "obrigatório quando ISBN não é informado")
-    public boolean isAutor() {
-      return (autor != null && !autor.isBlank()) || (isbn != null && !isbn.isBlank());
-    }
-  }
+      @Schema(description = "Na criação, padrão true; no PUT, omitir mantém o valor atual.")
+      Boolean disponivel) {}
 
   public record LivroSaida(
       UUID id,
@@ -107,6 +106,7 @@ public final class Dtos {
 
   public record LivroPropostaEntrada(@NotNull UUID livroId, @NotNull Lado lado) {}
 
+  @Schema(description = "Destinatário inferido dos livros solicitados, todos do mesmo dono e distinto do proponente. Não envie destinatarioId.")
   public record PropostaEntrada(
       @Size(max = 300) String mensagem,
       @NotEmpty @Size(max = 100) List<@NotNull @Valid LivroPropostaEntrada> livros) {}

@@ -3,6 +3,7 @@ package br.edu.troca.controllers;
 import br.edu.troca.dtos.Dtos.*;
 import br.edu.troca.services.*;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -23,42 +24,42 @@ import org.springframework.web.bind.annotation.*;
       content =
           @Content(
               mediaType = "application/problem+json",
-              schema = @Schema(implementation = org.springframework.http.ProblemDetail.class))),
+              schema = @Schema(implementation = br.edu.troca.dtos.ErroHttp.class))),
   @ApiResponse(
       responseCode = "401",
       description = "Credencial ausente, inválida, expirada ou conta excluída",
       content =
           @Content(
               mediaType = "application/problem+json",
-              schema = @Schema(implementation = org.springframework.http.ProblemDetail.class))),
+              schema = @Schema(implementation = br.edu.troca.dtos.ErroHttp.class))),
   @ApiResponse(
       responseCode = "403",
       description = "Operação não permitida ao autenticado",
       content =
           @Content(
               mediaType = "application/problem+json",
-              schema = @Schema(implementation = org.springframework.http.ProblemDetail.class))),
+              schema = @Schema(implementation = br.edu.troca.dtos.ErroHttp.class))),
   @ApiResponse(
       responseCode = "404",
       description = "Recurso inexistente ou excluído",
       content =
           @Content(
               mediaType = "application/problem+json",
-              schema = @Schema(implementation = org.springframework.http.ProblemDetail.class))),
+              schema = @Schema(implementation = br.edu.troca.dtos.ErroHttp.class))),
   @ApiResponse(
       responseCode = "409",
       description = "Duplicidade, vínculo histórico, estado ou conflito concorrente",
       content =
           @Content(
               mediaType = "application/problem+json",
-              schema = @Schema(implementation = org.springframework.http.ProblemDetail.class))),
+              schema = @Schema(implementation = br.edu.troca.dtos.ErroHttp.class))),
   @ApiResponse(
       responseCode = "500",
       description = "Erro interno no servidor",
       content =
           @Content(
               mediaType = "application/problem+json",
-              schema = @Schema(implementation = org.springframework.http.ProblemDetail.class)))
+              schema = @Schema(implementation = br.edu.troca.dtos.ErroHttp.class)))
 })
 @RestController
 public class UsuarioController {
@@ -73,7 +74,9 @@ public class UsuarioController {
       description =
           "Cadastro público. Email único normalizado; senha BCrypt nunca exposta. Retorna 201 e"
               + " Location /usuarios/{id}.")
-  @ApiResponse(responseCode = "201", description = "Sucesso")
+  @ApiResponse(responseCode = "201", description = "Criado",
+      headers = @Header(name = "Location", description = "URI do recurso criado",
+          schema = @Schema(type = "string", format = "uri")))
   @PostMapping("/usuarios")
   @SecurityRequirements
   public ResponseEntity<UsuarioSaida> cadastrar(@Valid @RequestBody Cadastro in) {

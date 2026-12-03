@@ -4,6 +4,8 @@ import br.edu.troca.dtos.Dtos.*;
 import br.edu.troca.models.Condicao;
 import br.edu.troca.services.*;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -23,42 +25,42 @@ import org.springframework.web.bind.annotation.*;
       content =
           @Content(
               mediaType = "application/problem+json",
-              schema = @Schema(implementation = org.springframework.http.ProblemDetail.class))),
+              schema = @Schema(implementation = br.edu.troca.dtos.ErroHttp.class))),
   @ApiResponse(
       responseCode = "401",
       description = "Credencial ausente, inválida, expirada ou conta excluída",
       content =
           @Content(
               mediaType = "application/problem+json",
-              schema = @Schema(implementation = org.springframework.http.ProblemDetail.class))),
+              schema = @Schema(implementation = br.edu.troca.dtos.ErroHttp.class))),
   @ApiResponse(
       responseCode = "403",
       description = "Operação não permitida ao autenticado",
       content =
           @Content(
               mediaType = "application/problem+json",
-              schema = @Schema(implementation = org.springframework.http.ProblemDetail.class))),
+              schema = @Schema(implementation = br.edu.troca.dtos.ErroHttp.class))),
   @ApiResponse(
       responseCode = "404",
       description = "Recurso inexistente ou excluído",
       content =
           @Content(
               mediaType = "application/problem+json",
-              schema = @Schema(implementation = org.springframework.http.ProblemDetail.class))),
+              schema = @Schema(implementation = br.edu.troca.dtos.ErroHttp.class))),
   @ApiResponse(
       responseCode = "409",
       description = "Duplicidade, vínculo histórico, estado ou conflito concorrente",
       content =
           @Content(
               mediaType = "application/problem+json",
-              schema = @Schema(implementation = org.springframework.http.ProblemDetail.class))),
+              schema = @Schema(implementation = br.edu.troca.dtos.ErroHttp.class))),
   @ApiResponse(
       responseCode = "500",
       description = "Erro interno no servidor",
       content =
           @Content(
               mediaType = "application/problem+json",
-              schema = @Schema(implementation = org.springframework.http.ProblemDetail.class)))
+              schema = @Schema(implementation = br.edu.troca.dtos.ErroHttp.class)))
 })
 @RestController
 public class LivroController {
@@ -89,7 +91,9 @@ public class LivroController {
           "Dono vem do JWT. Categoria deve existir. ISBN pode completar título/autor ausentes via"
               + " Open Library ou cache. Campos manuais têm prioridade. Se ainda faltar título ou"
               + " autor, retorna 400 DADOS_LIVRO_INCOMPLETOS. Retorna 201 e Location.")
-  @ApiResponse(responseCode = "201", description = "Sucesso")
+  @ApiResponse(responseCode = "201", description = "Criado",
+      headers = @Header(name = "Location", description = "URI do recurso criado",
+          schema = @Schema(type = "string", format = "uri")))
   @PostMapping("/livros")
   public ResponseEntity<LivroSaida> criar(
       @AuthenticationPrincipal Jwt jwt, @Valid @RequestBody LivroEntrada in) {
@@ -143,7 +147,11 @@ public class LivroController {
       @RequestParam(required = false) Boolean disponivel,
       @RequestParam(required = false) UUID donoId,
       @RequestParam(required = false) String titulo,
+      @Parameter(description = "Página inicial 0; page * size deve ser <= 2147483647.",
+          schema = @Schema(minimum = "0", defaultValue = "0"))
       @RequestParam(defaultValue = "0") int page,
+      @Parameter(description = "Quantidade por página, entre 1 e 100.",
+          schema = @Schema(minimum = "1", maximum = "100", defaultValue = "20"))
       @RequestParam(defaultValue = "20") int size,
       @RequestParam(required = false) String sort) {
     return books.listar(

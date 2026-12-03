@@ -1130,6 +1130,76 @@ class ApiIntegrationTest {
   }
 
   @Test
+  void openApiRequestSchemasMatchJsonContracts() throws Exception {
+    var api = call(get("/v3/api-docs"), null, null, 200);
+    var expected = Map.ofEntries(
+        Map.entry("Cadastro", "nome:string,email:string,senha:string,curso:string"),
+        Map.entry("Login", "email:string,senha:string"),
+        Map.entry("UsuarioAtualizacao", "nome:string,curso:string"),
+        Map.entry("CategoriaEntrada", "nome:string"),
+        Map.entry("LivroEntrada", "titulo:string,autor:string,isbn:string,descricao:string,condicao:string,categoriaId:string,disponivel:boolean"),
+        Map.entry("PropostaEntrada", "mensagem:string,livros:array"),
+        Map.entry("PropostaAtualizacao", "mensagem:string,livros:array"),
+        Map.entry("LivroPropostaEntrada", "livroId:string,lado:string"),
+        Map.entry("AvaliacaoEntrada", "nota:integer,comentario:string"),
+        Map.entry("AvaliacaoAtualizacao", "nota:integer,comentario:string"));
+    var schemas = api.path("components").path("schemas");
+    for (var path : (Iterable<Map.Entry<String, JsonNode>>) () -> api.path("paths").fields()) {
+      for (var operation : (Iterable<Map.Entry<String, JsonNode>>) () -> path.getValue().fields()) {
+        var op = operation.getValue();
+        boolean publicRoute = operation.getKey().equals("post")
+            && List.of("/usuarios", "/auth/login").contains(path.getKey());
+        if (publicRoute) assertThat(op.path("security").isMissingNode() || op.path("security").isEmpty()).isTrue();
+        else assertThat(op.path("security").isMissingNode()
+            ? api.path("security").toString() : op.path("security").toString()).contains("bearerAuth");
+        for (var response : (Iterable<Map.Entry<String, JsonNode>>) () -> op.path("responses").fields()) {
+          var content = response.getValue().path("content");
+          if (response.getKey().equals("204")) assertThat(content.isMissingNode() || content.isEmpty()).isTrue();
+          else if (response.getKey().startsWith("2")) {
+            assertThat(content.has("application/json")).as("%s %s", operation.getKey(), path.getKey()).isTrue();
+            assertThat(content.path("application/json").path("schema").has("$ref"))
+                .as("%s %s: %s", operation.getKey(), path.getKey(), content).isTrue();
+          }
+          else assertThat(content.path("application/problem+json").path("schema").path("$ref").asText())
+              .endsWith("/ErroHttp");
+          if (response.getKey().equals("201")) assertThat(response.getValue().path("headers").has("Location")).isTrue();
+        }
+        for (var parameter : op.path("parameters")) {
+          assertThat(parameter.path("name").asText()).isNotEqualTo("jwt");
+          if (parameter.path("name").asText().equals("size")) {
+            assertThat(parameter.path("schema").path("minimum").asInt()).isEqualTo(1);
+            assertThat(parameter.path("schema").path("maximum").asInt()).isEqualTo(100);
+          }
+        }
+      }
+    }
+    assertThat(schemas.path("ErroHttp").path("properties").fieldNames()).toIterable()
+        .contains("code", "errors", "status", "detail");
+    for (var entry : expected.entrySet()) {
+      var properties = schemas.path(entry.getKey()).path("properties");
+      var fields = new HashSet<String>();
+      for (String field : entry.getValue().split(",")) {
+        String[] parts = field.split(":");
+        fields.add(parts[0]);
+        assertThat(properties.path(parts[0]).path("type").asText())
+            .as("%s.%s", entry.getKey(), parts[0]).isEqualTo(parts[1]);
+      }
+      assertThat(properties.fieldNames()).toIterable().containsExactlyInAnyOrderElementsOf(fields);
+    }
+    var book = schemas.path("LivroEntrada");
+    assertThat(book.path("required")).contains(json.getNodeFactory().textNode("categoriaId"),
+        json.getNodeFactory().textNode("condicao"));
+    assertThat(book.path("properties").path("titulo").path("maxLength").asInt()).isEqualTo(120);
+    assertThat(book.path("properties").path("autor").path("maxLength").asInt()).isEqualTo(150);
+    for (String method : List.of("post", "put")) {
+      String path = method.equals("post") ? "/livros" : "/livros/{id}";
+      assertThat(api.path("paths").path(path).path(method).path("requestBody")
+          .path("content").path("application/json").path("schema").path("$ref").asText())
+          .endsWith("/LivroEntrada");
+    }
+  }
+
+  @Test
   void openApiIncludesEveryCrudAndSpecificUpdateSchemas() throws Exception {
     var api = call(get("/v3/api-docs"), null, null, 200);
     assertThat(api.path("paths").has("/usuarios/{id}/propostas")).isFalse();
