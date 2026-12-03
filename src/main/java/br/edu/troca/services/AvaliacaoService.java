@@ -28,18 +28,23 @@ public class AvaliacaoService {
   @Transactional
   public AvaliacaoSaida avaliar(UUID user, UUID id, AvaliacaoEntrada in) {
     lock.acquire();
+
     var p = proposals.get(id);
+
     proposals.participant(p, user);
+
     if (p.status != Status.CONCLUIDA)
       throw ApiException.conflict("Avaliação exige proposta concluída");
     if (reviews.existsByPropostaIdAndAvaliadorId(id, user))
       throw ApiException.conflict("Participante já avaliou a proposta");
+
     var a = new Avaliacao();
     a.proposta = p;
     a.avaliador = users.get(user);
     a.avaliado = p.proponente.id.equals(user) ? p.destinatario : p.proponente;
     a.nota = in.nota();
     a.comentario = in.comentario();
+
     return AvaliacaoSaida.of(reviews.saveAndFlush(a));
   }
 
