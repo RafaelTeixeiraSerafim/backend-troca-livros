@@ -71,7 +71,7 @@ Todas as rotas exigem `Authorization: Bearer <token>`, exceto cadastro, login e 
 | Método | Rota | Comportamento |
 |---|---|---|
 | POST | `/usuarios` | Cadastro público; 201 |
-| GET | `/usuarios` | Perfis paginados; email somente do próprio usuário |
+| GET | `/usuarios/me` | Próprio perfil, incluindo email; não há diretório de usuários |
 | GET | `/usuarios/{id}` | Perfil com ID, nome e curso; email somente para o titular |
 | PUT | `/usuarios/{id}` | Somente titular; substitui nome e curso |
 | DELETE | `/usuarios/{id}` | Somente titular e sem vínculos; 204 ou 409 |
@@ -87,12 +87,11 @@ Todas as rotas exigem `Authorization: Bearer <token>`, exceto cadastro, login e 
 | GET | `/livros/{id}` | Consultar livro |
 | PUT | `/livros/{id}` | Substituir dados editáveis; somente dono |
 | DELETE | `/livros/{id}` | Excluir livro sem histórico; 204 |
-| POST | `/propostas` | Criar proposta; 201 |
+| POST | `/propostas` | Criar proposta; destinatário inferido dos livros solicitados; 201 |
 | GET | `/propostas` | Listar somente propostas em que participa |
 | PUT | `/propostas/{id}` | Proponente substitui mensagem e livros em proposta pendente |
 | DELETE | `/propostas/{id}` | Proponente exclui logicamente proposta pendente; 204 |
 | GET | `/propostas/{id}` | Consultar; somente participantes |
-| GET | `/usuarios/{id}/propostas` | Listar; ID deve ser o usuário autenticado |
 | PATCH | `/propostas/{id}/aceitar` | Destinatário aceita proposta pendente |
 | PATCH | `/propostas/{id}/recusar` | Destinatário recusa proposta pendente |
 | PATCH | `/propostas/{id}/cancelar` | Proponente cancela proposta pendente |
@@ -116,22 +115,14 @@ Todas as listagens aceitam `page` (zero inicial), `size` (20 por padrão, de 1 a
 
 | Listagem | Filtros opcionais | Ordenação permitida | Padrão |
 |---|---|---|---|
-| Usuários | `nome`, `curso` | `nome`, `criadoEm` | `nome,asc` |
 | Livros | `categoriaId`, `condicao`, `disponivel`, `donoId`, `titulo` | `titulo`, `criadoEm` | `criadoEm,desc` |
 | Categorias | `nome` | `nome` | `nome,asc` |
 | Propostas | `status`, `participacao=ENVIADAS\|RECEBIDAS` | `criadoEm` | `criadoEm,desc` |
 | Avaliações | `propostaId`, `avaliadoId` | `criadoEm`, `nota` | `criadoEm,desc` |
 
-Filtros são combinados com AND; título/nome/curso procuram parte do texto sem distinguir maiúsculas (os caracteres `%` e `_` são literais). `GET /avaliacoes` retorna a página padrão. `GET /usuarios/{id}/avaliacoes` retorna `{ "avaliacoes": <página>, "media": 4.5, "quantidadeTotal": 2 }`; média e quantidade consideram todas as avaliações recebidas, independentemente da página. Sem avaliações ativas, `media` é `null`.
+Filtros são combinados com AND; título/nome procuram parte do texto sem distinguir maiúsculas (os caracteres `%` e `_` são literais). `GET /avaliacoes` retorna a página padrão. `GET /usuarios/{id}/avaliacoes` retorna `{ "avaliacoes": <página>, "media": 4.5, "quantidadeTotal": 2 }`; média e quantidade consideram todas as avaliações recebidas, independentemente da página. Sem avaliações ativas, `media` é `null`.
 
-Exemplo de `GET /usuarios?nome=ana&curso=computa&size=1&sort=nome,asc` visto por outro usuário:
-
-```json
-{
-  "content": [{"id": "20000000-0000-0000-0000-000000000001", "nome": "Ana", "curso": "Computação"}],
-  "page": 0, "size": 1, "totalElements": 1, "totalPages": 1
-}
-```
+Não há listagem geral de usuários: `GET /usuarios` retorna 403 para autenticados e 401 sem autenticação. `GET /usuarios/me` retorna o próprio perfil. Para consultar o dono de um livro, use `donoId` em `GET /usuarios/{id}`; o email de outro usuário nunca é incluído.
 
 O próprio perfil inclui também `email`; nenhum contrato expõe senha/hash. Recurso excluído ou inexistente retorna 404; filtros por IDs sem resultados retornam página vazia.
 
@@ -146,7 +137,7 @@ Controllers recebem DTOs validados, delegam regras aos services e persistência 
 | Atualizar usuário | `UsuarioAtualizacao` | nome, curso opcional |
 | Criar/atualizar categoria | `CategoriaEntrada` | nome |
 | Criar/atualizar livro | `LivroEntrada` | titulo, autor, isbn, descricao, condicao, categoriaId, disponivel |
-| Criar proposta | `PropostaEntrada` | destinatarioId, mensagem, livros |
+| Criar proposta | `PropostaEntrada` | mensagem, livros |
 | Atualizar proposta | `PropostaAtualizacao` | mensagem, livros |
 | Livro na proposta | `LivroPropostaEntrada` | livroId, lado |
 | Criar avaliação | `AvaliacaoEntrada` | nota, comentario |
@@ -154,9 +145,11 @@ Controllers recebem DTOs validados, delegam regras aos services e persistência 
 
 Saídas: `UsuarioSaida` no cadastro, `PerfilUsuario` nas consultas/PUT, `CategoriaSaida`, `LivroSaida`, `PropostaSaida` (inclui `LivroPropostaSaida`), `AvaliacaoSaida`, `Token`, `Pagina<T>` e `AvaliacoesRecebidas`. Campos opcionais omitidos no PUT tornam-se nulos; no livro, `disponivel` omitido mantém o valor atual.
 
-Usuários autenticados podem consultar perfis. Somente o titular altera nome/curso e exclui a própria conta; email e senha não são aceitos no PUT. Conta com livros, propostas ou avaliações (inclusive histórico excluído) retorna 409 na exclusão. A exclusão permitida é física, e JWTs daquela conta passam a retornar 401 em todas as rotas protegidas.
+Usuários autenticados podem consultar perfis individuais, sem diretório ou busca geral. Somente o titular altera nome/curso e exclui a própria conta; email e senha não são aceitos no PUT. Conta com livros, propostas ou avaliações (inclusive histórico excluído) retorna 409 na exclusão. A exclusão permitida é física, e JWTs daquela conta passam a retornar 401 em todas as rotas protegidas.
 
 Qualquer autenticado mantém categorias. Nome obrigatório até 60 caracteres, removendo espaços nas extremidades e sem distinção de caixa na unicidade. Categoria usada por um livro retorna 409 na exclusão.
+
+Na criação, o destinatário é inferido dos livros `SOLICITADO`, após bloqueá-los no banco. Todos devem pertencer ao mesmo usuário, distinto do proponente; múltiplos donos, livros próprios solicitados ou livros oferecidos de terceiros retornam 409. Não envie `destinatarioId` no POST: esse campo existe somente na resposta; na entrada é rejeitado com 400. Essa mudança quebra o contrato anterior de criação.
 
 Somente o proponente edita ou exclui proposta pendente. PUT mantém o destinatário e substitui mensagem e toda a composição, revalidando propriedade, disponibilidade, duplicidades e livros dos dois lados antes de persistir. Uma falha mantém a mensagem e associações anteriores. `PropostaLivro` é composição: nasce e é substituída pela proposta, aparece na resposta e acompanha sua exclusão lógica, sem CRUD independente. DELETE marca `CANCELADA` e `excluida=true`, preservando os registros e suas associações; consultas, transições e atualizações posteriores retornam 404 e listagens omitem o registro. PATCH cancelar mantém a proposta visível no histórico.
 
@@ -219,7 +212,6 @@ Exemplo de proposta (substitua os UUIDs pelos usuários/livros criados; em perfi
 
 ```json
 {
-  "destinatarioId": "20000000-0000-0000-0000-000000000002",
   "mensagem": "Vamos trocar nossos livros?",
   "livros": [
     {"livroId": "30000000-0000-0000-0000-000000000001", "lado": "OFERECIDO"},

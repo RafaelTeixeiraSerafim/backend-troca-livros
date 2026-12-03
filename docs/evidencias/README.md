@@ -5,6 +5,8 @@ Validação realizada em 23/11/2026 com Java 21 e PostgreSQL 17 real. A aplicaç
 - [http.json](http.json): métodos, rotas, status e respostas selecionadas da execução real.
 - [verificacao.txt](verificacao.txt): resumo do Maven e dos testes, sem dados de conexão.
 
+As evidências acima são históricas: o contrato atual remove a listagem geral de usuários e infere o destinatário pelos livros solicitados. O roteiro atualizado verifica essas regras; os arquivos de 23/11 não representam esses novos contratos.
+
 Para repetir desde um banco vazio, siga a seção **Executar** do README na raiz. O volume do Compose deve ser novo; um nome de projeto diferente cria outro volume, desde que a porta 5432 esteja disponível:
 
 ```bash
@@ -32,7 +34,7 @@ O roteiro cobre:
 
 | Área | Evidência/assertiva |
 |---|---|
-| Usuários | Criar, consultar, alterar, filtrar nome/curso e excluir conta sem vínculos; ocultar email alheio; 400 para nome vazio, 403 para edição de outro titular, 409 por vínculos e 401 com token de conta excluída |
+| Usuários | Criar, consultar perfil próprio em `/usuarios/me`, alterar e excluir conta sem vínculos; negar diretório geral com 403; ocultar email alheio; 400 para nome vazio, 403 para edição de outro titular, 409 por vínculos e 401 com token de conta excluída |
 | Categorias | CRUD, filtro, unicidade sem distinção de caixa, nome obrigatório e restrição de exclusão quando usada por livro |
 | Livros | CRUD, filtros combinados, ordenação, paginação e restrições de dono/reserva |
 | Propostas | Criar, consultar, substituir mensagem/composição, filtrar status/participação, excluir logicamente, omitir excluída, manter versão anterior após composição inválida e bloquear edição por destinatário |
